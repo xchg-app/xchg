@@ -45,6 +45,19 @@ run "$X" install </dev/null
 run "$X" install </dev/null; assert_eq "$(jq '.hooks.SessionStart | length' "$H/.claude/settings.json")" 1 "install is idempotent: no duplicate hooks"
 run "$X" inbox --brief; assert_eq "$OUT" "" "no hubs: the hook stays silent (0 bytes)"
 
+t "pi extension"
+mkdir -p "$H/.pi/agent/extensions"
+run "$X" install </dev/null
+EXT="$H/.pi/agent/extensions/xchg.ts"
+case "$(readlink "$EXT" 2>/dev/null)" in */harness/pi/xchg.ts) ok "install links the pi extension";; *) fail "pi extension not linked" "$(ls -l "$H/.pi/agent/extensions" 2>&1)";; esac
+[ -L "$H/.agents/skills/exchange" ] && [ -L "$H/.agents/skills/xchg-setup" ] && ok "pi skills linked into ~/.agents/skills" || fail "pi skills not linked"
+# a file that is not the extension is never replaced; status is honest when it is gone
+rm "$EXT"; printf '// my own extension\n' > "$EXT"
+run "$X" install </dev/null
+grep -qF '// my own extension' "$EXT" && ok "install leaves a foreign extension file alone" || fail "install overwrote a foreign extension"
+rm "$EXT"; run "$X" status; assert_contains "$OUT" "pi: extension MISSING"
+run "$X" install </dev/null; run "$X" status; assert_contains "$OUT" "pi: extension ok"
+
 t "hub, tokens, keys"
 git init -q --bare "$SB/bare-work"
 git config --global init.defaultBranch master   # the hub branch must not depend on the local default
