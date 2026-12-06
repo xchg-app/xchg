@@ -7,7 +7,7 @@
  * harnesses.
  *
  * The client is found next to this file first — the extension is installed as a symlink into the
- * client's clone, so it sits right beside `../bin/xchg` — then $XCHG_BIN, then `xchg` on PATH,
+ * client's clone, so it sits right beside `../../bin/xchg` — then $XCHG_BIN, then `xchg` on PATH,
  * then ~/.local/bin/xchg. `xchg install` links this file into ~/.pi/agent/extensions/ and never
  * replaces a file that is not this one.
  */

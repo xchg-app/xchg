@@ -58,9 +58,14 @@ grep -qF '// my own extension' "$EXT" && ok "install leaves a foreign extension 
 rm "$EXT"; ln -s /etc/hostname "$EXT"
 run "$X" install </dev/null
 [ "$(readlink "$EXT")" = /etc/hostname ] && ok "install leaves a foreign symlink alone" || fail "install replaced a foreign symlink"
+assert_contains "$OUT" "remove it and run xchg install again"
 # status is honest: ok only for the symlink into this checkout
 run "$X" status; assert_contains "$OUT" "pi: extension MISSING"
-rm "$EXT"; run "$X" install </dev/null; run "$X" status; assert_contains "$OUT" "pi: extension ok"
+# ours but stale — a symlink into another checkout — is re-pointed, not abandoned
+rm "$EXT"; ln -s /nowhere/harness/pi/xchg.ts "$EXT"
+run "$X" install </dev/null
+[ "$(readlink "$EXT")" = "$ROOT/harness/pi/xchg.ts" ] && ok "install re-points a stale extension symlink" || fail "stale symlink not re-pointed" "$(readlink "$EXT")"
+run "$X" status; assert_contains "$OUT" "pi: extension ok"
 
 t "hub, tokens, keys"
 git init -q --bare "$SB/bare-work"

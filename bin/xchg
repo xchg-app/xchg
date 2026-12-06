@@ -1598,12 +1598,17 @@ cmd_install() {
         echo "  these hooks run on macOS and Linux only";;
       extension)
         mkdir -p "$(dirname "$H_HOOKS")"
-        if [ -L "$H_HOOKS" ] && [ "$(readlink "$H_HOOKS")" = "$XCHG_ROOT/harness/pi/xchg.ts" ]; then :  # already ours
-        elif [ -e "$H_HOOKS" ] || [ -L "$H_HOOKS" ]; then
-          echo "  $H_HOOKS exists and is not the xchg extension: left alone"
-        else
-          ln -s "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS"
-        fi;;
+        case "$(readlink "$H_HOOKS" 2>/dev/null || true)" in
+          "$XCHG_ROOT/harness/pi/xchg.ts") : ;;  # already ours
+          # ours, but from another checkout (it moved, or install runs from a second one): re-point
+          */harness/pi/xchg.ts)
+            ln -sfn "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS (re-pointed from another checkout)" ;;
+          *) if [ -e "$H_HOOKS" ] || [ -L "$H_HOOKS" ]; then
+               echo "  $H_HOOKS is not the xchg extension: left alone; remove it and run xchg install again"
+             else
+               ln -s "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS"
+             fi ;;
+        esac;;
     esac
     [ "$hn" = codex ] && echo "  codex runs a new hook only after you trust it: open /hooks in a session"
   done
@@ -1623,7 +1628,7 @@ cmd_status() {
     else st="NO CLONE ($(noclone_msg "$h" | sed 's/.*(//; s/)$//'))"; fi
     printf '  %-8s contract %-4s %s\n' "$h" "$(hub_contract "$h" || true)" "$st"; done
   if [ "$PLUGIN_MODE" = 1 ]; then echo "hooks and skills: from the harness package"; return 0; fi
-  local hn ok
+  local hn ok xt
   for hn in $HARNESSES; do harness_info "$hn"; [ -d "$H_DIR" ] || continue
     # the hooks of a harness live either in one file or in a file per event
     ok() { if [ "$H_STYLE" = scripts ]; then [ -n "$H_HOOKS" ] && [ -f "$H_HOOKS/$2" ]; else grep -q "$1" "$H_HOOKS" 2>/dev/null; fi && echo ok || echo MISSING; }
