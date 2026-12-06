@@ -38,8 +38,13 @@ tags: [memory/repo, architecture]
 
 Харнессы без пакета настраивает `cmd_install` по `harness_info`: `H_STYLE` — как писать хуки
 (`json` — файл настроек, правит jq; `yaml` — печатаем строки, YAML не трогаем; `scripts` — по
-исполняемому файлу на событие), `H_FORMAT` — в каком поле харнесс ждёт ответ (`hook_print`:
+исполняемому файлу на событие; `extension` — симлинк на `harness/pi/xchg.ts` в
+`~/.pi/agent/extensions/`), `H_FORMAT` — в каком поле харнесс ждёт ответ (`hook_print`:
 `hookSpecificOutput.additionalContext`, `context` у Hermes, `contextModification` у Cline).
+У Pi ни хуков, ни `H_FORMAT`: её расширение само зовёт `xchg inbox --brief` (клиент — рядом с
+самим собой, в клоне) с `cwd` сессии: `--session` на первом ходу после `session_start`, потом
+`--max-age 300`; пустой вывод или сбой — ничего не инжектит. `xchg install` не перетирает чужой
+файл и чужой симлинк, и в статусе отличает свой симлинк от чужого.
 Форму задаёт флаг `--hook-format`, «всё открытое» — событие `SessionStart`/`TaskStart`, флаг
 `--session` или `is_first_turn` в JSON на stdin (Hermes: ответ хука старта сессии игнорируется).
 

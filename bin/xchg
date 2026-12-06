@@ -1512,9 +1512,10 @@ cmd_sync() { require_hubs; [ "${1:-}" = --hub ] && OPT_HUB="$2"; local hubs unse
 # Supported harnesses. For each: where its config lives, the hooks file, the session start and prompt
 # events, the timeout (unit differs by harness) and the skills directory it reads.
 # H_STYLE says how the hooks are written: json (a settings file jq can edit), yaml (a snippet the user
-# pastes: editing YAML needs a tool we don't require) or scripts (an executable file per event).
+# pastes: editing YAML needs a tool we don't require), scripts (an executable file per event) or
+# extension (a symlink to the harness's TypeScript extension, which runs the inbox itself).
 # H_FORMAT is the field the harness reads the answer from (see hook_print).
-HARNESSES="claude-code qwen-code codex gemini hermes cline"
+HARNESSES="claude-code qwen-code codex gemini hermes cline pi"
 harness_info() {  # <harness> -> H_DIR H_HOOKS H_START H_PROMPT H_TIMEOUT H_SKILLS H_STYLE H_FORMAT
   H_STYLE=json; H_FORMAT=claude
   case "$1" in
@@ -1534,6 +1535,11 @@ harness_info() {  # <harness> -> H_DIR H_HOOKS H_START H_PROMPT H_TIMEOUT H_SKIL
     cline)       H_DIR="$HOME/.cline"; H_HOOKS="$(cline_hooks_dir)"
                  H_START=TaskStart; H_PROMPT=UserPromptSubmit; H_TIMEOUT=""; H_SKILLS="$H_DIR/skills"
                  H_STYLE=scripts; H_FORMAT=cline;;
+    # Pi has no hook commands: one extension does both jobs, at session start and before every
+    # user message (harness/pi/xchg.ts). It reads the standard Agent Skills directory.
+    pi)          H_DIR="$HOME/.pi/agent"; H_HOOKS="$H_DIR/extensions/xchg.ts"
+                 H_START=""; H_PROMPT=""; H_TIMEOUT=""; H_SKILLS="$HOME/.agents/skills"
+                 H_STYLE=extension;;
   esac
 }
 # Cline keeps its global hooks outside its own directory, and where exactly depends on the build
@@ -1590,10 +1596,23 @@ cmd_install() {
           else printf '    %s (executable): #!/bin/sh and %s\n' "$ev" "$hcmd"; fi
         done
         echo "  these hooks run on macOS and Linux only";;
+      extension)
+        mkdir -p "$(dirname "$H_HOOKS")"
+        case "$(readlink "$H_HOOKS" 2>/dev/null || true)" in
+          "$XCHG_ROOT/harness/pi/xchg.ts") : ;;  # already ours
+          # ours, but from another checkout (it moved, or install runs from a second one): re-point
+          */harness/pi/xchg.ts)
+            ln -sfn "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS (re-pointed from another checkout)" ;;
+          *) if [ -e "$H_HOOKS" ] || [ -L "$H_HOOKS" ]; then
+               echo "  $H_HOOKS is not the xchg extension: left alone; remove it and run xchg install again"
+             else
+               ln -s "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS"
+             fi ;;
+        esac;;
     esac
     [ "$hn" = codex ] && echo "  codex runs a new hook only after you trust it: open /hooks in a session"
   done
-  [ "$found" = 1 ] || echo "no supported harness found (looked for: ~/.claude, ~/.qwen, ~/.codex, ~/.gemini, ~/.hermes, ~/.cline): start your agent once and run xchg install again"
+  [ "$found" = 1 ] || echo "no supported harness found (looked for: ~/.claude, ~/.qwen, ~/.codex, ~/.gemini, ~/.hermes, ~/.cline, ~/.pi/agent): start your agent once and run xchg install again"
   ensure_conf
   [ -n "$CFG_DEFAULT" ] || { [ ${#HUBS[@]} -gt 0 ] && conf_set_global default "${HUBS[0]}"; }
   echo "done. Connect to a hub: xchg hub add work <remote>; create your own: xchg hub init work --remote <url>"
@@ -1609,11 +1628,14 @@ cmd_status() {
     else st="NO CLONE ($(noclone_msg "$h" | sed 's/.*(//; s/)$//'))"; fi
     printf '  %-8s contract %-4s %s\n' "$h" "$(hub_contract "$h" || true)" "$st"; done
   if [ "$PLUGIN_MODE" = 1 ]; then echo "hooks and skills: from the harness package"; return 0; fi
-  local hn ok
+  local hn ok xt
   for hn in $HARNESSES; do harness_info "$hn"; [ -d "$H_DIR" ] || continue
     # the hooks of a harness live either in one file or in a file per event
     ok() { if [ "$H_STYLE" = scripts ]; then [ -n "$H_HOOKS" ] && [ -f "$H_HOOKS/$2" ]; else grep -q "$1" "$H_HOOKS" 2>/dev/null; fi && echo ok || echo MISSING; }
-    if [ -n "$H_START" ]; then echo "$hn: hooks $H_START $(ok 'xchg inbox --brief' "$H_START"), $H_PROMPT $(ok 'xchg inbox --brief --max-age' "$H_PROMPT"); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"
+    if [ "$H_STYLE" = extension ]; then
+      xt=MISSING; [ -L "$H_HOOKS" ] && [ "$(readlink "$H_HOOKS")" = "$XCHG_ROOT/harness/pi/xchg.ts" ] && xt=ok
+      echo "$hn: extension $xt ($H_HOOKS); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"
+    elif [ -n "$H_START" ]; then echo "$hn: hooks $H_START $(ok 'xchg inbox --brief' "$H_START"), $H_PROMPT $(ok 'xchg inbox --brief --max-age' "$H_PROMPT"); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"
     else echo "$hn: hook $H_PROMPT $(ok 'xchg inbox --brief' "$H_PROMPT"); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"; fi
   done
 }
