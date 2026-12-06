@@ -83,15 +83,15 @@ else ok "no ssh-keygen: key tests skipped"; fi
 t "harness packages"
 PKG="$SB/packages"; VER=$(jq -r .version "$ROOT/harness/gemini/gemini-extension.json")
 BAD=""
-for p in "claude-code .claude-plugin/plugin.json" "qwen-code .qwen-plugin/plugin.json" "codex .codex-plugin/plugin.json" "gemini gemini-extension.json"; do
+for p in "claude-code .claude-plugin/plugin.json" "qwen-code .qwen-plugin/plugin.json" "codex .codex-plugin/plugin.json" "gemini gemini-extension.json" "pi package.json"; do
   set -- $p
   run "$ROOT/tools/package.sh" "$1" "$PKG/$1"; [ "$RC" = 0 ] && [ "$(jq -r .version "$PKG/$1/$2")" = "$VER" ] || BAD="$BAD $1"
 done
-assert_eq "$BAD" "" "the four packages build, with one version"
+assert_eq "$BAD" "" "the five packages build, with one version"
 # version inside every package: most manifests in the list are absent there, and sed on a missing
 # file exits 2 — under set -e that ended the script before the loop reached the package's own manifest
 BAD=""
-for p in claude-code qwen-code codex gemini; do
+for p in claude-code qwen-code codex gemini pi; do
   run "$PKG/$p/bin/xchg" version; [ "$RC" = 0 ] && [ "$OUT" = "$VER" ] || BAD="$BAD $p"
 done
 assert_eq "$BAD" "" "xchg version works inside every package"
@@ -100,6 +100,10 @@ BARE="$SB/gemini-plugin.git"; git init -q --bare "$BARE"
 run env XCHG_PACKAGE_REPO="$BARE" "$ROOT/tools/publish.sh" gemini "$VER"
 run git -c core.autocrlf=true clone -q "$BARE" "$SB/crlf-clone"
 grep -q "$(printf '\r')" "$SB/crlf-clone/bin/xchg" && fail "the client arrived with CRLF under autocrlf=true" || ok "the client arrives with LF under autocrlf=true"
+# Pi clones a git package under ~/.pi/agent/git/<host>/<path>: there the client is a package client
+PIG="$H/.pi/agent/git/github.com/xchg-app/pi-plugin"; mkdir -p "$(dirname "$PIG")"; cp -R "$PKG/pi" "$PIG"
+run "$PIG/bin/xchg" status; assert_contains "$OUT" "harness package"
+rm -rf "$H/.pi/agent/git"
 # validate doesn't catch load errors: a real install into a separate HOME
 if command -v claude >/dev/null 2>&1; then PH="$SB/claude-home"; mkdir -p "$PH"
   run env HOME="$PH" claude plugin marketplace add "$PKG/claude-code"
@@ -120,6 +124,13 @@ else ok "no codex CLI: codex install skipped"; fi
 if command -v gemini >/dev/null 2>&1; then PH="$SB/gemini-home"; mkdir -p "$PH"
   run bash -c "yes y | HOME='$PH' gemini extensions install '$PKG/gemini' --consent"; assert_eq "$RC" 0 "gemini: the extension installs"
 else ok "no gemini CLI: gemini install skipped"; fi
+# pi install of a git source needs a reachable remote: a local path loads the same files; rpc mode
+# loads the extensions and the skills without a model and reports an extension that fails to load
+if command -v pi >/dev/null 2>&1; then PH="$SB/pi-home"; mkdir -p "$PH"
+  run env HOME="$PH" pi install "$PKG/pi"; RC1=$RC
+  run bash -c "cd '$PH' && printf '%s\\n' '{\"type\":\"get_commands\",\"id\":\"1\"}' | HOME='$PH' timeout 60 pi --mode rpc --offline 2>&1"
+  [ "$RC1" = 0 ] && grep -qF '"skill:xchg-setup"' <<< "$OUT" && ! grep -qF "Failed to load extension" <<< "$OUT" && ok "pi: the package installs and loads" || fail "pi: the package doesn't install or load" "$OUT"
+else ok "no pi CLI: pi install skipped"; fi
 
 t "projects and agents"
 run in_api "$X" projects add api --repo "git@example.com:team/api.git"; assert_contains "$OUT" "agent registered: work:@api:alice"

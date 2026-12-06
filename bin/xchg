@@ -15,7 +15,8 @@ XCHG_ROOT="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 
 # Installed as a harness package (plugin/extension)? Then the harness owns the files, hooks and updates.
 case "$XCHG_ROOT" in
-  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/"*|"${QWEN_CONFIG_DIR:-$HOME/.qwen}/plugins/"*|"${CODEX_HOME:-$HOME/.codex}/plugins/"*|"$HOME/.gemini/extensions/"*) PLUGIN_MODE=1;;
+  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/"*|"${QWEN_CONFIG_DIR:-$HOME/.qwen}/plugins/"*|"${CODEX_HOME:-$HOME/.codex}/plugins/"*|"$HOME/.gemini/extensions/"*|\
+  "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/"*|"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/tmp/"*|*/.pi/git/*) PLUGIN_MODE=1;;
   *) PLUGIN_MODE=0;;
 esac
 CONF_DIR="${XCHG_CONF_DIR:-$HOME/.config/xchg}"
@@ -1641,7 +1642,7 @@ cmd_status() {
 }
 cmd_version() {  # a commit in a developer clone, the manifest version in an installed package
   if [ "$PLUGIN_MODE" = 0 ]; then git -C "$XCHG_ROOT" log -1 --format='%h %ci %s' 2>/dev/null && return 0; fi
-  local m v=""; for m in .claude-plugin/plugin.json .qwen-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json; do
+  local m v=""; for m in .claude-plugin/plugin.json .qwen-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json package.json; do
     [ -f "$XCHG_ROOT/$m" ] || continue   # sed on a missing file exits 2 and set -e would end the script
     v=$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$XCHG_ROOT/$m" 2>/dev/null | head -1); [ -n "$v" ] && break; done
   echo "${v:-unknown}"

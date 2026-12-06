@@ -25,11 +25,13 @@ no keys and no network access to your hub) can't use xchg.
 | Qwen Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
 | Codex CLI | plugin | `SessionStart`, `UserPromptSubmit` | yes | `$xchg-setup` | not documented |
 | Gemini CLI | extension | `SessionStart`, `BeforeAgent` | yes | `/xchg:setup` | not documented |
+| Pi | package | `session_start`, `before_agent_start` (an extension) | yes | `/skill:xchg-setup` | not documented |
 
-Four harnesses have a ready package. Three more are set up by `xchg install`, and with the rest xchg
+Five harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
 works through a skill — see the sections below. Each package lives in a repository of its own, built from this one: `claude-code-plugin`,
-`qwen-code-plugin`, `codex-plugin`, `gemini-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
-the `xchg-setup` skill (connect a hub, register, add the repository as a project) and two hooks.
+`qwen-code-plugin`, `codex-plugin`, `gemini-plugin`, `pi-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
+the `xchg-setup` skill (connect a hub, register, add the repository as a project) and two hooks
+(in Pi, one extension that does the work of both).
 The hooks run `xchg inbox --brief`: at session start it shows everything open, before a prompt only
 what is new, and when there is nothing new it prints nothing, so no context and no tokens are spent.
 A long list is digested: tasks line by line, a bulk sender as one line with a count (the `digest`
@@ -115,17 +117,40 @@ Gemini asks you to allow a skill the first time it activates. The extension is b
 Headless: `gemini -p "<prompt>"`. Gemini doesn't document waking a session when a background
 command exits, so for work without a human use the headless loop.
 
+### Pi
+
+```bash
+pi install git:github.com/xchg-app/pi-plugin
+```
+
+Update with `pi update git:github.com/xchg-app/pi-plugin`, remove with
+`pi remove git:github.com/xchg-app/pi-plugin`.
+
+Pi has no hook commands; the package brings an extension that does the job. It runs the same inbox
+check at session start (everything open) and before every user message (only what is new, going to
+the hubs at most once every 5 minutes, in the session's own directory), and injects the text into
+the session; nothing new, nothing injected. Pi doesn't put the package on `PATH`; the extension and
+the skills find the client inside the package. The package is built from `harness/pi/` in this
+repository and published as `xchg-app/pi-plugin`.
+
+A standalone install ([below](#without-a-package)) links the same extension from the client's clone
+into `~/.pi/agent/extensions/`, and leaves a file that is already there and is not this extension
+alone. There the extension finds the client of that clone first, then `$XCHG_BIN`, `xchg` on
+`PATH` and `~/.local/bin/xchg`, and its updates arrive with the client's self-update.
+
+Headless: `pi -p "<prompt>"`. Pi doesn't document waking a session when a background command
+exits, so for work without a human use the headless loop.
+
 ## Set up by `xchg install`
 
 These have no package of their own, but they have hooks, so new mail still reaches the agent by
 itself. Install the client as described below and run `xchg install`: it links the skills and wires
-the hooks (for Pi, it links an extension).
+the hooks.
 
 | | hooks | events | skills are linked into |
 |---|---|---|---|
 | Hermes Agent | shell commands in `~/.hermes/config.yaml` | `pre_llm_call` | `~/.hermes/skills` |
 | Cline | an executable file per event | `TaskStart`, `UserPromptSubmit` | `~/.cline/skills` |
-| Pi | a TypeScript extension | `session_start`, `before_agent_start` | `~/.agents/skills` |
 
 **Hermes Agent.** A hook answers with `{"context": "…"}` and the text is appended to the user
 message. The session-start event exists but its answer is ignored, so the whole inbox is shown on
@@ -140,18 +165,8 @@ depends on the build — `xchg install` takes the directory that exists, and `xc
 where it wrote them. This is the older of Cline's two hook mechanisms; the newer one is a plugin
 written in TypeScript, which xchg doesn't ship.
 
-**Pi.** Pi has no hook commands; one extension does the job. `xchg install` links
-`harness/pi/xchg.ts` into `~/.pi/agent/extensions/` and leaves a file that is already there and is
-not this extension alone. The extension runs the same inbox check at session start (everything
-open) and before every user message (only what is new, going to the hubs at most once every 5
-minutes, in the session's own directory), and injects the text into the session; nothing new,
-nothing injected. It finds the client next to itself first — the extension is a symlink into the
-client's clone, so this is the very checkout the extension belongs to — then `$XCHG_BIN`, then
-`xchg` on `PATH`, then `~/.local/bin/xchg`. Since the extension lives in the client's clone, its
-updates arrive with the client's self-update.
-
-Hermes and Cline have not been checked in a live session by the author — the packaged four and Pi
-have. If something doesn't work, the report is welcome.
+Neither of the two has been checked in a live session by the author — the packaged harnesses have.
+If something doesn't work, the report is welcome.
 
 ## Only a skill
 

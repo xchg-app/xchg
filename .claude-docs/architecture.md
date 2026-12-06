@@ -35,14 +35,16 @@ tags: [memory/repo, architecture]
 | Qwen Code | `harness/qwen-code/` | `qwen-code-plugin` | `.qwen-plugin/plugin.json`; маркетплейс `.qwen-plugin/marketplace.json` → `./` | `hooks/hooks.json` (подхватывается сам), `${QWEN_PLUGIN_ROOT}` | `bin/` в PATH |
 | Codex CLI | `harness/codex/` | `codex-plugin` | `.codex-plugin/plugin.json`; маркетплейс `.agents/plugins/marketplace.json` → `./` | `hooks/hooks.json` (стандартный путь), `${PLUGIN_ROOT}` | в PATH не попадает — путь говорит скилл |
 | Gemini CLI | `harness/gemini/` | `gemini-plugin` | `gemini-extension.json` | `hooks/hooks.json` (событие `BeforeAgent`, таймаут в мс), `${extensionPath}` | в PATH не попадает |
+| Pi | `harness/pi/` | `pi-plugin` | `package.json`, секция `pi` (расширение `./xchg.ts`, скиллы `./skills`) | хуков нет, расширение `xchg.ts` | в PATH не попадает — `bin/xchg` рядом с расширением |
 
 Харнессы без пакета настраивает `cmd_install` по `harness_info`: `H_STYLE` — как писать хуки
 (`json` — файл настроек, правит jq; `yaml` — печатаем строки, YAML не трогаем; `scripts` — по
 исполняемому файлу на событие; `extension` — симлинк на `harness/pi/xchg.ts` в
 `~/.pi/agent/extensions/`), `H_FORMAT` — в каком поле харнесс ждёт ответ (`hook_print`:
 `hookSpecificOutput.additionalContext`, `context` у Hermes, `contextModification` у Cline).
-У Pi ни хуков, ни `H_FORMAT`: её расширение само зовёт `xchg inbox --brief` (клиент — рядом с
-самим собой, в клоне) с `cwd` сессии: `--session` на первом ходу после `session_start`, потом
+У Pi ни хуков, ни `H_FORMAT`: одно и то же расширение `harness/pi/xchg.ts` и в пакете, и симлинком
+из клона само зовёт `xchg inbox --brief` (клиент — рядом с собой: `bin/xchg` в пакете,
+`../../bin/xchg` в клоне) с `cwd` сессии: `--session` на первом ходу после `session_start`, потом
 `--max-age 300`; пустой вывод или сбой — ничего не инжектит. `xchg install` не перетирает чужой
 файл и чужой симлинк, и в статусе отличает свой симлинк от чужого.
 Форму задаёт флаг `--hook-format`, «всё открытое» — событие `SessionStart`/`TaskStart`, флаг
@@ -63,9 +65,11 @@ tags: [memory/repo, architecture]
 
 Общее для всех: `bin/xchg`, скиллы `skills/exchange` и `skills/xchg-setup` (настройка), обёртки
 команды `/xchg:setup` — `harness/claude-code/commands/setup.md`, `harness/qwen-code/commands/setup.md` и
-`harness/gemini/commands/xchg/setup.toml`. Версия одна во всех четырёх манифестах (тест сверяет).
+`harness/gemini/commands/xchg/setup.toml`; в Pi скилл вызывается как `/skill:xchg-setup`. Версия
+одна во всех пяти манифестах (тест сверяет). Пакет Pi ставится `git clone` в
+`~/.pi/agent/git/github.com/xchg-app/pi-plugin` — по этому пути клиент узнаёт `PLUGIN_MODE`.
 
-Хуки всех четырёх зовут `xchg inbox --brief`. Клиент читает `hook_event_name` из JSON на stdin
+Хуки Claude Code, Qwen Code, Codex и Gemini зовут `xchg inbox --brief`. Клиент читает `hook_event_name` из JSON на stdin
 (`SessionStart` → всё открытое, любое другое → только новое) и отвечает
 `{"hookSpecificOutput":{"hookEventName":…,"additionalContext":…}}` (`hook_print`, `json_str`); без JSON
 на stdin — текстом. Нечего сказать — 0 байт.

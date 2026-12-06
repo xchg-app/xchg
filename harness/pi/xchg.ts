@@ -6,10 +6,10 @@
  * injected, so no context and no tokens are spent — the same contract as the hooks of the other
  * harnesses.
  *
- * The client is found next to this file first — the extension is installed as a symlink into the
- * client's clone, so it sits right beside `../../bin/xchg` — then $XCHG_BIN, then `xchg` on PATH,
- * then ~/.local/bin/xchg. `xchg install` links this file into ~/.pi/agent/extensions/ and never
- * replaces a file that is not this one.
+ * The client is found next to this file first: in the Pi package it is `bin/xchg` beside this file,
+ * and in the client's clone (where `xchg install` links this file into ~/.pi/agent/extensions/,
+ * never replacing a file that is not this one) it is `../../bin/xchg`. Then $XCHG_BIN, then `xchg`
+ * on PATH, then ~/.local/bin/xchg.
  */
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,14 +21,15 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const TIMEOUT_MS = 25000;
 
 function findClient(): string | undefined {
-  // Beside this file: the symlink lives in the client's clone, so the client is the very checkout
-  // this file belongs to, wherever the session happens to run from.
+  // Beside this file: the client of the very package or clone this file belongs to, wherever the
+  // session happens to run from.
   try {
-    const here = realpathSync(fileURLToPath(import.meta.url));
-    const sibling = join(dirname(here), "..", "..", "bin", "xchg");
-    if (existsSync(sibling)) return sibling;
+    const here = dirname(realpathSync(fileURLToPath(import.meta.url)));
+    for (const sibling of [join(here, "bin", "xchg"), join(here, "..", "..", "bin", "xchg")]) {
+      if (existsSync(sibling)) return sibling;
+    }
   } catch {
-    // not inside a clone: fall through to the usual places
+    // neither a package nor a clone: fall through to the usual places
   }
   const env = process.env.XCHG_BIN;
   if (env && existsSync(env)) return env;
