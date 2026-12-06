@@ -144,9 +144,11 @@ written in TypeScript, which xchg doesn't ship.
 `harness/pi/xchg.ts` into `~/.pi/agent/extensions/` and leaves a file that is already there and is
 not this extension alone. The extension runs the same inbox check at session start (everything
 open) and before every user message (only what is new, going to the hubs at most once every 5
-minutes), and injects the text into the session; nothing new, nothing injected. It finds the client
-as `$XCHG_BIN`, then `xchg` on `PATH`, then `~/.local/bin/xchg`. The extension is a symlink into
-the client's clone, so its updates arrive with the client's self-update.
+minutes, in the session's own directory), and injects the text into the session; nothing new,
+nothing injected. It finds the client next to itself first — the extension is a symlink into the
+client's clone, so this is the very checkout the extension belongs to — then `$XCHG_BIN`, then
+`xchg` on `PATH`, then `~/.local/bin/xchg`. Since the extension lives in the client's clone, its
+updates arrive with the client's self-update.
 
 Hermes and Cline have not been checked in a live session by the author — the packaged four and Pi
 have. If something doesn't work, the report is welcome.

@@ -51,12 +51,16 @@ run "$X" install </dev/null
 EXT="$H/.pi/agent/extensions/xchg.ts"
 case "$(readlink "$EXT" 2>/dev/null)" in */harness/pi/xchg.ts) ok "install links the pi extension";; *) fail "pi extension not linked" "$(ls -l "$H/.pi/agent/extensions" 2>&1)";; esac
 [ -L "$H/.agents/skills/exchange" ] && [ -L "$H/.agents/skills/xchg-setup" ] && ok "pi skills linked into ~/.agents/skills" || fail "pi skills not linked"
-# a file that is not the extension is never replaced; status is honest when it is gone
+# neither a file nor a symlink that is not the extension is ever replaced
 rm "$EXT"; printf '// my own extension\n' > "$EXT"
 run "$X" install </dev/null
 grep -qF '// my own extension' "$EXT" && ok "install leaves a foreign extension file alone" || fail "install overwrote a foreign extension"
-rm "$EXT"; run "$X" status; assert_contains "$OUT" "pi: extension MISSING"
-run "$X" install </dev/null; run "$X" status; assert_contains "$OUT" "pi: extension ok"
+rm "$EXT"; ln -s /etc/hostname "$EXT"
+run "$X" install </dev/null
+[ "$(readlink "$EXT")" = /etc/hostname ] && ok "install leaves a foreign symlink alone" || fail "install replaced a foreign symlink"
+# status is honest: ok only for the symlink into this checkout
+run "$X" status; assert_contains "$OUT" "pi: extension MISSING"
+rm "$EXT"; run "$X" install </dev/null; run "$X" status; assert_contains "$OUT" "pi: extension ok"
 
 t "hub, tokens, keys"
 git init -q --bare "$SB/bare-work"

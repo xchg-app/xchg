@@ -6,20 +6,30 @@
  * injected, so no context and no tokens are spent — the same contract as the hooks of the other
  * harnesses.
  *
- * The client is found as: $XCHG_BIN, then `xchg` on PATH, then ~/.local/bin/xchg.
- * `xchg install` links this file into ~/.pi/agent/extensions/ and never overwrites a file that
- * is not this one.
+ * The client is found next to this file first — the extension is installed as a symlink into the
+ * client's clone, so it sits right beside `../bin/xchg` — then $XCHG_BIN, then `xchg` on PATH,
+ * then ~/.local/bin/xchg. `xchg install` links this file into ~/.pi/agent/extensions/ and never
+ * replaces a file that is not this one.
  */
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // The client syncs the hubs with its own 20 s deadline; give it a little more.
 const TIMEOUT_MS = 25000;
 
 function findClient(): string | undefined {
+  // Beside this file: the symlink lives in the client's clone, so the client is the very checkout
+  // this file belongs to, wherever the session happens to run from.
+  try {
+    const here = realpathSync(fileURLToPath(import.meta.url));
+    const sibling = join(dirname(here), "..", "..", "bin", "xchg");
+    if (existsSync(sibling)) return sibling;
+  } catch {
+    // not inside a clone: fall through to the usual places
+  }
   const env = process.env.XCHG_BIN;
   if (env && existsSync(env)) return env;
   for (const dir of (process.env.PATH ?? "").split(":")) {
@@ -29,27 +39,6 @@ function findClient(): string | undefined {
   return existsSync(fallback) ? fallback : undefined;
 }
 
-// One `xchg inbox` run: its stdout, or "" on any failure. A broken mail check must never break
-// the session — the same as the `2>/dev/null || true` of the hook commands in the other harnesses.
-function inbox(client: string, args: string[]): Promise<string> {
-  return new Promise((resolve) => {
-    let out = "";
-    let done = false;
-    const finish = (text: string) => { if (!done) { done = true; resolve(text); } };
-    let child;
-    try {
-      // stdin ignored: the client would otherwise wait a second for hook JSON that never comes
-      child = spawn(client, args, { stdio: ["ignore", "pipe", "ignore"] });
-    } catch {
-      return finish("");
-    }
-    const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
-    child.stdout?.on("data", (chunk: Buffer) => { out += chunk; });
-    child.on("error", () => { clearTimeout(timer); finish(""); });
-    child.on("close", () => { clearTimeout(timer); finish(out); });
-  });
-}
-
 export default function (pi: ExtensionAPI) {
   const client = findClient();
   if (!client) return; // xchg is not installed: stay silent
@@ -57,13 +46,23 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", () => { openSession = true; });
 
-  pi.on("before_agent_start", async (event) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     if (event.messageType !== "user") return;
     const args = openSession
       ? ["inbox", "--brief", "--session", "--hook-format", "text"]
       : ["inbox", "--brief", "--max-age", "300", "--hook-format", "text"];
     openSession = false;
-    const text = (await inbox(client, args)).trim();
+    // ctx.cwd, not the process directory: Pi can enter a session of another directory without a
+    // chdir, and the client must resolve the project where the session lives, not where Pi runs.
+    let text = "";
+    try {
+      const r = await pi.exec(client, args, { cwd: ctx.cwd, timeout: TIMEOUT_MS });
+      if (!r.killed) text = r.stdout; // a killed run leaves half a line, not mail
+    } catch {
+      // a broken mail check must never break the session — the same as the `2>/dev/null || true`
+      // of the hook commands in the other harnesses
+    }
+    text = text.trim();
     if (!text) return; // nothing to say: no message, no tokens
     return { message: { customType: "xchg", content: text, display: true } };
   });

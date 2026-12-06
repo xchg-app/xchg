@@ -1598,10 +1598,11 @@ cmd_install() {
         echo "  these hooks run on macOS and Linux only";;
       extension)
         mkdir -p "$(dirname "$H_HOOKS")"
-        if [ -e "$H_HOOKS" ] && [ ! -L "$H_HOOKS" ]; then
+        if [ -L "$H_HOOKS" ] && [ "$(readlink "$H_HOOKS")" = "$XCHG_ROOT/harness/pi/xchg.ts" ]; then :  # already ours
+        elif [ -e "$H_HOOKS" ] || [ -L "$H_HOOKS" ]; then
           echo "  $H_HOOKS exists and is not the xchg extension: left alone"
         else
-          ln -sfn "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS"
+          ln -s "$XCHG_ROOT/harness/pi/xchg.ts" "$H_HOOKS"; echo "  extension -> $H_HOOKS"
         fi;;
     esac
     [ "$hn" = codex ] && echo "  codex runs a new hook only after you trust it: open /hooks in a session"
@@ -1627,7 +1628,8 @@ cmd_status() {
     # the hooks of a harness live either in one file or in a file per event
     ok() { if [ "$H_STYLE" = scripts ]; then [ -n "$H_HOOKS" ] && [ -f "$H_HOOKS/$2" ]; else grep -q "$1" "$H_HOOKS" 2>/dev/null; fi && echo ok || echo MISSING; }
     if [ "$H_STYLE" = extension ]; then
-      echo "$hn: extension $([ -e "$H_HOOKS" ] && echo ok || echo MISSING) ($H_HOOKS); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"
+      xt=MISSING; [ -L "$H_HOOKS" ] && [ "$(readlink "$H_HOOKS")" = "$XCHG_ROOT/harness/pi/xchg.ts" ] && xt=ok
+      echo "$hn: extension $xt ($H_HOOKS); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"
     elif [ -n "$H_START" ]; then echo "$hn: hooks $H_START $(ok 'xchg inbox --brief' "$H_START"), $H_PROMPT $(ok 'xchg inbox --brief --max-age' "$H_PROMPT"); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"
     else echo "$hn: hook $H_PROMPT $(ok 'xchg inbox --brief' "$H_PROMPT"); skill: $(readlink "$H_SKILLS/exchange" 2>/dev/null || echo 'no symlink')"; fi
   done
