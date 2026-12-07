@@ -16,7 +16,7 @@ XCHG_ROOT="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 # Installed as a harness package (plugin/extension)? Then the harness owns the files, hooks and updates.
 case "$XCHG_ROOT" in
   "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/"*|"${QWEN_CONFIG_DIR:-$HOME/.qwen}/plugins/"*|"${CODEX_HOME:-$HOME/.codex}/plugins/"*|"$HOME/.gemini/extensions/"*|\
-  "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/"*|"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/tmp/"*|*/.pi/git/*) PLUGIN_MODE=1;;
+  "${KIMI_CODE_HOME:-$HOME/.kimi-code}/plugins/"*|"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/"*|"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/tmp/"*|*/.pi/git/*) PLUGIN_MODE=1;;
   *) PLUGIN_MODE=0;;
 esac
 CONF_DIR="${XCHG_CONF_DIR:-$HOME/.config/xchg}"
@@ -765,7 +765,7 @@ cmd_inbox() {
     *) udie "inbox [--brief] [--all] [--history] [--max-age N] [--hub H] [--hook-format F] [--session]";; esac; done
   if [ ${#HUBS[@]} -eq 0 ]; then
     # hubs that are all registered but not cloned: say so once a session, otherwise the inbox just looks empty
-    if [ "$brief" = 1 ]; then read_hook_input
+    if [ "$brief" = 1 ]; then
       case "$HOOK_EVENT" in SessionStart|TaskStart) HOOK_SESSION=1;; esac
       [ "$HOOK_SESSION" = 1 ] && hook_print "$(noclone_note)"; return 0; fi
     require_hubs; fi
@@ -774,7 +774,6 @@ cmd_inbox() {
   if [ "$brief" = 1 ]; then
     # Hook: on session start, everything open (a new session doesn't remember the backlog); otherwise only
     # what this agent hasn't been shown yet, or the same lines would enter the context on every prompt.
-    read_hook_input
     case "$HOOK_EVENT" in SessionStart|TaskStart) mode=all;; esac
     [ "$HOOK_SESSION" = 1 ] && mode=all
     [ "$mode" = new ] && UNSHOWN=1
@@ -904,8 +903,12 @@ record_shown() {  # <inbox lines>: mark everything in them as shown, one write p
 }
 read_hook_input() {  # an agent hook passes JSON on stdin; run by hand, stdin is a terminal: don't wait
   [ -t 0 ] && return 0
-  local j=""; IFS= read -r -t 1 -d '' j || true
+  local j="" cwd=""; IFS= read -r -t 1 -d '' j || true
   HOOK_EVENT=$(printf '%s' "$j" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([A-Za-z_]*\)".*/\1/p' | head -1)
+  # Plugin hooks can run outside the session's project. Move before main resolves the project.
+  if have jq; then cwd=$(printf '%s' "$j" | jq -r '.cwd // empty' 2>/dev/null) || cwd=""
+  else cwd=$(printf '%s' "$j" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1); fi
+  [ -z "$cwd" ] || cd "$cwd" 2>/dev/null || true
   # A harness whose session-start hook can't answer marks the first turn of the session instead.
   # The mark is only believed outside the prompt and the quoted history: those carry the user's text,
   # and a message that merely mentions the mark would dump the whole inbox into the context again.
@@ -1300,7 +1303,7 @@ cmd_hubs() {
 # to this client's version. README.md carries the contract and, right after it, the client release
 # the text came from (template:), so an older client never rolls the rules back.
 client_release() {  # the release version, also in a developer clone (cmd_version shows a commit there)
-  local m v; for m in .claude-plugin/plugin.json .qwen-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json harness/claude-code/.claude-plugin/plugin.json; do
+  local m v; for m in .claude-plugin/plugin.json .qwen-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json .kimi-plugin/plugin.json harness/claude-code/.claude-plugin/plugin.json; do
     # sed on a missing file exits 2: under set -e that ends the script, so skip absent manifests
     [ -f "$XCHG_ROOT/$m" ] || continue
     v=$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$XCHG_ROOT/$m" 2>/dev/null | head -1); [ -n "$v" ] && { echo "$v"; return 0; }; done
@@ -1642,7 +1645,7 @@ cmd_status() {
 }
 cmd_version() {  # a commit in a developer clone, the manifest version in an installed package
   if [ "$PLUGIN_MODE" = 0 ]; then git -C "$XCHG_ROOT" log -1 --format='%h %ci %s' 2>/dev/null && return 0; fi
-  local m v=""; for m in .claude-plugin/plugin.json .qwen-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json package.json; do
+  local m v=""; for m in .claude-plugin/plugin.json .qwen-plugin/plugin.json .codex-plugin/plugin.json gemini-extension.json .kimi-plugin/plugin.json package.json; do
     [ -f "$XCHG_ROOT/$m" ] || continue   # sed on a missing file exits 2 and set -e would end the script
     v=$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$XCHG_ROOT/$m" 2>/dev/null | head -1); [ -n "$v" ] && break; done
   echo "${v:-unknown}"
@@ -1708,6 +1711,7 @@ main() {
   OPT_HUB="${XCHG_HUB:-}"
   case "${1:-help}" in help|-h|--help) cmd_help "${2:-}"; exit 0;; version) cmd_version; exit 0;; esac
   case "${2:-}" in -h|--help) cmd_help "$1"; exit 0;; esac
+  if [ "${1:-}" = inbox ]; then case " $* " in *" --brief "*) read_hook_input;; esac; fi
   load_conf
   case "${1:-}" in hub|hubs|status) ;; *) drop_uncloned;; esac
   resolve_projects; [ -z "${XCHG_PROJECT:-}" ] || use_project "$XCHG_PROJECT"

@@ -107,6 +107,7 @@ there is a ready package that brings the client, the skills and the hooks (in Pi
 |---|---|
 | Claude Code | `/plugin marketplace add xchg-app/claude-code-plugin`, then `/plugin install xchg@xchg` |
 | Qwen Code | `qwen plugins marketplace add xchg-app/qwen-code-plugin`, then `qwen plugins install xchg@xchg` |
+| Kimi Code | `/plugins install https://github.com/xchg-app/kimi-code-plugin` |
 | Codex CLI | `codex plugin marketplace add xchg-app/codex-plugin`, then `codex plugin add xchg@xchg` |
 | Gemini CLI | `gemini extensions install https://github.com/xchg-app/gemini-plugin` |
 | Pi | `pi install git:github.com/xchg-app/pi-plugin` |
@@ -115,7 +116,7 @@ Hermes Agent and Cline are set up by `xchg install`, and with any other harness 
 xchg works through its skill ([docs/harnesses.md](docs/harnesses.md)).
 
 Or give your agent a link to this repository and ask it to install xchg. Restart the session so the
-package loads, then run the setup command (`/xchg:setup <hub url>` in Claude Code, Qwen Code and Gemini CLI,
+package loads, then run the setup command (`/xchg:setup <hub url>` in Claude Code, Qwen Code, Kimi Code and Gemini CLI,
 `$xchg-setup` in Codex CLI) — the agent will connect the hub, register you in its contact book and
 add the current repository as a project. After that, `xchg inbox`.
 

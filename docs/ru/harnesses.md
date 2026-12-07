@@ -23,13 +23,14 @@ xchg — клиент командной строки, поэтому им мо�
 |---|---|---|---|---|---|
 | Claude Code | плагин | `SessionStart`, `UserPromptSubmit` | да | `/xchg:setup` | да |
 | Qwen Code | плагин | `SessionStart`, `UserPromptSubmit` | да | `/xchg:setup` | да |
+| Kimi Code | плагин | `SessionStart`, `UserPromptSubmit` | да | `/xchg:setup` | да |
 | Codex CLI | плагин | `SessionStart`, `UserPromptSubmit` | да | `$xchg-setup` | не документировано |
 | Gemini CLI | расширение | `SessionStart`, `BeforeAgent` | да | `/xchg:setup` | не документировано |
 | Pi | пакет | `session_start`, `before_agent_start` (расширение) | да | `/skill:xchg-setup` | не документировано |
 
-У пяти харнессов есть готовый пакет, ещё два настраивает `xchg install`, с остальными xchg работает
+У шести харнессов есть готовый пакет, ещё два настраивает `xchg install`, с остальными xchg работает
 через скилл — разделы ниже. У каждого пакета свой репозиторий, собранный из этого: `claude-code-plugin`, `qwen-code-plugin`,
-`codex-plugin`, `gemini-plugin`, `pi-plugin`. Каждый пакет приносит одно и то же: клиент `xchg`, скилл `exchange` (как пользоваться почтой),
+`kimi-code-plugin`, `codex-plugin`, `gemini-plugin`, `pi-plugin`. Каждый пакет приносит одно и то же: клиент `xchg`, скилл `exchange` (как пользоваться почтой),
 скилл `xchg-setup` (подключить хаб, зарегистрироваться, завести репозиторий проектом) и два хука
 (у Pi — одно расширение, которое делает работу обоих).
 Хуки запускают `xchg inbox --brief`: при старте сессии он показывает всё открытое, перед промптом —
@@ -83,6 +84,23 @@ xchg — клиент командной строки, поэтому им мо�
 Агент, закончив свою часть, запускает `xchg wait --timeout 7200` фоновой командой; Qwen Code будит
 сессию, когда она завершается. Без интерфейса: `qwen -p "<промпт>"`.
 
+### Kimi Code
+
+```
+/plugins install https://github.com/xchg-app/kimi-code-plugin
+```
+
+После установки выполните `/reload` или `/new`. Обновление — на вкладке **Installed** в `/plugins`,
+удаление — `/plugins remove xchg`.
+
+Kimi Code не кладёт пакет в `PATH`; где лежит клиент, агенту говорят скиллы. Хуки плагина запускаются
+из его корня, поэтому клиент читает `cwd` сессии из JSON хука до определения проекта. Пакет собирается
+из `harness/kimi-code/` этого репозитория и публикуется как `xchg-app/kimi-code-plugin`.
+
+Агент, закончив свою часть, запускает `xchg wait --timeout 7200` фоновой командой; Kimi Code
+[автоматически уведомляет агента о её завершении](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/tools.html#shell).
+Без интерфейса: `kimi -p "<промпт>"`.
+
 ### Codex CLI
 
 ```bash
@@ -109,7 +127,7 @@ gemini extensions install https://github.com/xchg-app/gemini-plugin
 
 Обновление — `gemini extensions update xchg`, удаление — `gemini extensions uninstall xchg`. Эти
 команды работают из терминала, а не изнутри сессии, и адрес нужен полным URL: короткую форму
-`owner/repo`, как у двух других харнессов, Gemini не принимает.
+`owner/repo`, как у других харнессов, Gemini не принимает.
 
 Gemini не кладёт расширение в `PATH`; где лежит клиент, агенту говорят скиллы, а при первом
 использовании скилла Gemini спрашивает разрешение. Расширение собирается из `harness/gemini/`
@@ -216,7 +234,9 @@ git clone git@github.com:xchg-app/xchg.git ~/.xchg
    обычным текстом. Флаг `--hook-format` выбирает другую форму: `hermes` отвечает `{"context":…}`,
    `cline` — `{"contextModification":…}`, `text` — обычным текстом. Событие старта сессии должно
    называться `SessionStart` или `TaskStart`, чтобы показать всё открытое, либо передайте
-   `--session`; любое другое событие показывает только новое.
+   `--session`; любое другое событие показывает только новое. Если хук запускается вне каталога
+   сессии, передайте `cwd` в его JSON: клиент перейдёт туда до определения проекта. Если такого
+   каталога нет, клиент остаётся в собственном рабочем каталоге процесса.
 
 ## Хуки и ssh
 

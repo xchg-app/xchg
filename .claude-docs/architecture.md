@@ -12,12 +12,12 @@ tags: [memory/repo, architecture]
 5. **Адреса** — `parse_addr` → `A_HUB/A_REL/A_LABEL` (части в любом порядке, хаб выводится из содержимого), `addr_label` (обратно в короткую метку), `locate` (файл по `хаб:путь`, абсолютному пути или единственному совпадению).
 6. **Агент** — `repo_root`, `resolve_projects` (один раз в `main`: `CUR_PROJECT` — ответ клона, `CUR_HUB_PROJECTS` — проект на каждый хаб: `xchg.project` → карточка, чья `Repository:` совпала с origin после `norm_repo`/`card_matches`, один awk на хаб → basename с предупреждением при расхождении карточки), `cur_project [hub]`, `project_known`, `project_norm` (имя репозитория → допустимое имя проекта), `set_card_repo` (`projects add --repo` на существующем проекте), `sender_id` (`user/project`), `use_project` (`--project`, `XCHG_PROJECT`), `need_agent` (отправка без проекта — отказ, `--as-person` — подпись одним человеком), `addressed_project` (`reply` вне репозитория отвечает агентом, которому писали), `my_addrs` (адреса сессии), `other_addrs` (мои адреса в других проектах), `cmd_agent`.
 7. **Сообщения** — `msg_files` (без карточек и подкаталогов), `kind_of`, `cursor_file`/`mark_read` (курсор на пару агент+адрес, лежит в `.git/xchg-read/`), `scan_addrs` + программа `SCAN_AWK` (один awk на хаб: сам читает файлы меток и заголовки писем, печатает строки ящика; заглушённое и прочитанное пропускает, в личном адресе делит ответы на свои и чужие по спискам показанного), `write_msg`, `warn_secrets`.
-8. **Команды** — `cmd_inbox` (+`inbox_lines`, `digest_lines` — хук выше `CFG_DIGEST` строк: задачи построчно, сообщения — одной строкой на отправителя × адрес, `record_shown` — одна запись на хаб, `others_note`, `unsent_warn`), `cmd_wait` (+`shown_file`/`mark_shown`; «только непоказанное» — флаг `UNSHOWN`, его проверяет `scan_addrs`), `cmd_mute` (+`muted_file`/`set_muted`), `contacts_note` (+`contacts_file`/`contacts_rows`: знакомство с книгой и её изменения, по агенту), `read_hook_input` (событие хука из JSON на stdin), `cmd_read`, `cmd_seen`, `cmd_sent`, `cmd_thread` (+`hist_find`/`msg_field`/`msg_title` — чтение закрытых задач из истории), `send_common`/`cmd_send`/`cmd_post`, `cmd_reply` (оба зовут `warn_no_project`), `cmd_claim` (+`claim_owner`), `cmd_done`, `cmd_forward`, `cmd_who`, `cmd_contact`, `cmd_projects`/`cmd_project_add`, `cmd_hubs`/`cmd_hub`/`init_hub_repo` (скелет хаба — `lay_skeleton`, его же приводит к версии `hub_upgrade`; `template:` в README хаба — релиз клиента из `client_release`, сравнение `version_gt`), `cmd_log`, `cmd_sync`, `cmd_install`, `cmd_status`, `cmd_help`.
+8. **Команды** — `cmd_inbox` (+`inbox_lines`, `digest_lines` — хук выше `CFG_DIGEST` строк: задачи построчно, сообщения — одной строкой на отправителя × адрес, `record_shown` — одна запись на хаб, `others_note`, `unsent_warn`), `cmd_wait` (+`shown_file`/`mark_shown`; «только непоказанное» — флаг `UNSHOWN`, его проверяет `scan_addrs`), `cmd_mute` (+`muted_file`/`set_muted`), `contacts_note` (+`contacts_file`/`contacts_rows`: знакомство с книгой и её изменения, по агенту), `read_hook_input` (событие и `cwd` хука из JSON на stdin; вызывается в `main` до `resolve_projects`), `cmd_read`, `cmd_seen`, `cmd_sent`, `cmd_thread` (+`hist_find`/`msg_field`/`msg_title` — чтение закрытых задач из истории), `send_common`/`cmd_send`/`cmd_post`, `cmd_reply` (оба зовут `warn_no_project`), `cmd_claim` (+`claim_owner`), `cmd_done`, `cmd_forward`, `cmd_who`, `cmd_contact`, `cmd_projects`/`cmd_project_add`, `cmd_hubs`/`cmd_hub`/`init_hub_repo` (скелет хаба — `lay_skeleton`, его же приводит к версии `hub_upgrade`; `template:` в README хаба — релиз клиента из `client_release`, сравнение `version_gt`), `cmd_log`, `cmd_sync`, `cmd_install`, `cmd_status`, `cmd_help`.
 9. **Диспетчер** — функция `main`: `help`/`version` обрабатываются до чтения конфига; файл заканчивается строкой `main "$@"; exit $?`.
 
 ## Потоки
 
-- **Хук** `xchg inbox --brief [--max-age 300]`: `sync_hubs` → для каждого хаба `my_addrs` → `scan_addrs` → счётчик других проектов и неотправленного. Нечего показать → 0 байт. Цена — десятки процессов на весь прогон независимо от числа писем (тест считает их обёртками в PATH); проект сессии `cur_project` считается один раз в `main`.
+- **Хук** `xchg inbox --brief [--max-age 300]`: `read_hook_input` (включая `cwd`) до `resolve_projects` → `sync_hubs` → для каждого хаба `my_addrs` → `scan_addrs` → счётчик других проектов и неотправленного. Нечего показать → 0 байт. Цена — десятки процессов на весь прогон независимо от числа писем (тест считает их обёртками в PATH); проект сессии `cur_project` считается один раз в `main`.
 - **send/post**: `sync_hubs` всех (нужны свежие contacts и projects) → `parse_addr` → `check_contract` → `write_msg` → `hub_push` → своё сообщение сразу помечается прочитанным.
 - **claim**: sync → проверка, что задача ещё на месте и это задача → `git mv` в `projects/<p>/<me>/` → push; при проигрыше гонки локальный коммит откатывается (`reset --hard @{u}`, только если он единственный) и печатается, кто успел.
 - **done**: `git mv` в `<адрес>/done/`.
@@ -33,6 +33,7 @@ tags: [memory/repo, architecture]
 |---|---|---|---|---|---|
 | Claude Code | `harness/claude-code/` | `claude-code-plugin` | `.claude-plugin/plugin.json`; маркетплейс `.claude-plugin/marketplace.json` → `./` | `hooks/hooks.json` (подхватывается сам), `${CLAUDE_PLUGIN_ROOT}` | `bin/` в PATH |
 | Qwen Code | `harness/qwen-code/` | `qwen-code-plugin` | `.qwen-plugin/plugin.json`; маркетплейс `.qwen-plugin/marketplace.json` → `./` | `hooks/hooks.json` (подхватывается сам), `${QWEN_PLUGIN_ROOT}` | `bin/` в PATH |
+| Kimi Code | `harness/kimi-code/` | `kimi-code-plugin` | `.kimi-plugin/plugin.json` | правила `hooks` в манифесте, `${KIMI_PLUGIN_ROOT}` | в PATH не попадает — путь говорит скилл |
 | Codex CLI | `harness/codex/` | `codex-plugin` | `.codex-plugin/plugin.json`; маркетплейс `.agents/plugins/marketplace.json` → `./` | `hooks/hooks.json` (стандартный путь), `${PLUGIN_ROOT}` | в PATH не попадает — путь говорит скилл |
 | Gemini CLI | `harness/gemini/` | `gemini-plugin` | `gemini-extension.json` | `hooks/hooks.json` (событие `BeforeAgent`, таймаут в мс), `${extensionPath}` | в PATH не попадает |
 | Pi | `harness/pi/` | `pi-plugin` | `package.json`, секция `pi` (расширение `./xchg.ts`, скиллы `./skills`) | хуков нет, расширение `xchg.ts` | в PATH не попадает — `bin/xchg` рядом с расширением |
@@ -64,17 +65,18 @@ tags: [memory/repo, architecture]
 Репозитории пакетов руками не правят — следующий релиз затрёт.
 
 Общее для всех: `bin/xchg`, скиллы `skills/exchange` и `skills/xchg-setup` (настройка), обёртки
-команды `/xchg:setup` — `harness/claude-code/commands/setup.md`, `harness/qwen-code/commands/setup.md` и
-`harness/gemini/commands/xchg/setup.toml`; в Pi скилл вызывается как `/skill:xchg-setup`. Версия
-одна во всех пяти манифестах (тест сверяет). Пакет Pi ставится `git clone` в
+команды `/xchg:setup` — `harness/claude-code/commands/setup.md`, `harness/qwen-code/commands/setup.md`,
+`harness/kimi-code/commands/setup.md` и `harness/gemini/commands/xchg/setup.toml`; в Pi скилл вызывается
+как `/skill:xchg-setup`. Версия одна во всех шести манифестах (тест сверяет). Пакет Pi ставится `git clone` в
 `~/.pi/agent/git/github.com/xchg-app/pi-plugin` — по этому пути клиент узнаёт `PLUGIN_MODE`.
 
-Хуки Claude Code, Qwen Code, Codex и Gemini зовут `xchg inbox --brief`. Клиент читает `hook_event_name` из JSON на stdin
+Хуки Claude Code, Qwen Code, Kimi Code, Codex и Gemini зовут `xchg inbox --brief`. Клиент читает
+`hook_event_name` из JSON на stdin
 (`SessionStart` → всё открытое, любое другое → только новое) и отвечает
 `{"hookSpecificOutput":{"hookEventName":…,"additionalContext":…}}` (`hook_print`, `json_str`); без JSON
 на stdin — текстом. Нечего сказать — 0 байт.
 
-`PLUGIN_MODE`: `$XCHG_ROOT` внутри `~/.claude/plugins/`, `~/.qwen/plugins/`, `~/.codex/plugins/` или `~/.gemini/extensions/`.
+`PLUGIN_MODE`: `$XCHG_ROOT` внутри `~/.claude/plugins/`, `~/.qwen/plugins/`, `~/.codex/plugins/`, `~/.gemini/extensions/`, `~/.kimi-code/plugins/` или каталогов пакетов `~/.pi/agent/`.
 Тогда нет самообновления (обновляет харнесс), `install` только создаёт конфиг, `cmd_version` берёт
 версию из манифеста. Отдельная установка (`install`) настраивает каждый найденный харнесс по таблице
 `harness_info`: файл хуков, имена событий, единицы таймаута, каталог скиллов.

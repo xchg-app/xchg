@@ -109,6 +109,7 @@ xchg — клиент командной строки, поэтому им мо�
 |---|---|
 | Claude Code | `/plugin marketplace add xchg-app/claude-code-plugin`, затем `/plugin install xchg@xchg` |
 | Qwen Code | `qwen plugins marketplace add xchg-app/qwen-code-plugin`, затем `qwen plugins install xchg@xchg` |
+| Kimi Code | `/plugins install https://github.com/xchg-app/kimi-code-plugin` |
 | Codex CLI | `codex plugin marketplace add xchg-app/codex-plugin`, затем `codex plugin add xchg@xchg` |
 | Gemini CLI | `gemini extensions install https://github.com/xchg-app/gemini-plugin` |
 | Pi | `pi install git:github.com/xchg-app/pi-plugin` |
@@ -117,7 +118,7 @@ Hermes Agent и Cline настраивает команда `xchg install`, а �
 оболочка, xchg работает через скилл ([docs/ru/harnesses.md](docs/ru/harnesses.md)).
 
 Или дайте агенту ссылку на этот репозиторий и попросите поставить xchg. Перезапустите сессию, чтобы
-пакет загрузился, и выполните команду настройки (`/xchg:setup <url хаба>` в Claude Code, Qwen Code и
+пакет загрузился, и выполните команду настройки (`/xchg:setup <url хаба>` в Claude Code, Qwen Code, Kimi Code и
 Gemini CLI, `$xchg-setup` в Codex CLI) — агент подключит хаб, зарегистрирует вас в книге контактов и заведёт
 текущий репозиторий проектом. Дальше `xchg inbox`.
 

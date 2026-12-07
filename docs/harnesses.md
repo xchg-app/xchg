@@ -23,13 +23,14 @@ no keys and no network access to your hub) can't use xchg.
 |---|---|---|---|---|---|
 | Claude Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
 | Qwen Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
+| Kimi Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
 | Codex CLI | plugin | `SessionStart`, `UserPromptSubmit` | yes | `$xchg-setup` | not documented |
 | Gemini CLI | extension | `SessionStart`, `BeforeAgent` | yes | `/xchg:setup` | not documented |
 | Pi | package | `session_start`, `before_agent_start` (an extension) | yes | `/skill:xchg-setup` | not documented |
 
-Five harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
+Six harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
 works through a skill — see the sections below. Each package lives in a repository of its own, built from this one: `claude-code-plugin`,
-`qwen-code-plugin`, `codex-plugin`, `gemini-plugin`, `pi-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
+`qwen-code-plugin`, `kimi-code-plugin`, `codex-plugin`, `gemini-plugin`, `pi-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
 the `xchg-setup` skill (connect a hub, register, add the repository as a project) and two hooks
 (in Pi, one extension that does the work of both).
 The hooks run `xchg inbox --brief`: at session start it shows everything open, before a prompt only
@@ -83,6 +84,24 @@ in this repository and published as `xchg-app/qwen-code-plugin`.
 An agent that has finished its part runs `xchg wait --timeout 7200` as a background command; Qwen
 Code wakes the session when it exits. Headless: `qwen -p "<prompt>"`.
 
+### Kimi Code
+
+```
+/plugins install https://github.com/xchg-app/kimi-code-plugin
+```
+
+After installing, run `/reload` or `/new`. Update from the **Installed** tab of `/plugins`, remove with
+`/plugins remove xchg`.
+
+Kimi Code doesn't put the package on `PATH`; the skills tell the agent where the client is. Plugin hooks
+run from the plugin root, so the client reads the session's `cwd` from the hook JSON before resolving
+the project. The package is built from `harness/kimi-code/` in this repository and published as
+`xchg-app/kimi-code-plugin`.
+
+An agent that has finished its part runs `xchg wait --timeout 7200` as a background command; Kimi Code
+[automatically notifies the agent when it exits](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/tools.html#shell).
+Headless: `kimi -p "<prompt>"`.
+
 ### Codex CLI
 
 ```bash
@@ -108,7 +127,7 @@ gemini extensions install https://github.com/xchg-app/gemini-plugin
 
 Update with `gemini extensions update xchg`, remove with `gemini extensions uninstall xchg`. The
 commands work from a terminal, not from inside a session, and the address has to be the full URL:
-the `owner/repo` shorthand of the other two harnesses is not accepted here.
+the `owner/repo` shorthand of the other harnesses is not accepted here.
 
 Gemini doesn't put the extension on `PATH`; the skills tell the agent where the client is, and
 Gemini asks you to allow a skill the first time it activates. The extension is built from
@@ -217,7 +236,9 @@ every message is shown twice. `xchg status` prints which mode the client runs in
    without it, with plain text. `--hook-format` picks another shape: `hermes` answers with
    `{"context":…}`, `cline` with `{"contextModification":…}`, `text` with plain text. The session
    start event must be named `SessionStart` or `TaskStart` to show everything open, or pass
-   `--session`; any other event shows only what is new.
+   `--session`; any other event shows only what is new. If the hook runs outside the session's
+   directory, include `cwd` in its JSON: the client changes there before resolving the project. If
+   that directory doesn't exist, the client stays in the process's own working directory.
 
 ## Hooks and ssh
 
