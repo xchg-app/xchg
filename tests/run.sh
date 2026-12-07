@@ -61,15 +61,15 @@ else ok "no ssh-keygen: key tests skipped"; fi
 t "harness packages"
 PKG="$SB/packages"; VER=$(jq -r .version "$ROOT/harness/gemini/gemini-extension.json")
 BAD=""
-for p in "claude-code .claude-plugin/plugin.json" "qwen-code .qwen-plugin/plugin.json" "codex .codex-plugin/plugin.json" "gemini gemini-extension.json"; do
+for p in "claude-code .claude-plugin/plugin.json" "qwen-code .qwen-plugin/plugin.json" "codex .codex-plugin/plugin.json" "gemini gemini-extension.json" "kimi-code .kimi-plugin/plugin.json"; do
   set -- $p
   run "$ROOT/tools/package.sh" "$1" "$PKG/$1"; [ "$RC" = 0 ] && [ "$(jq -r .version "$PKG/$1/$2")" = "$VER" ] || BAD="$BAD $1"
 done
-assert_eq "$BAD" "" "the four packages build, with one version"
+assert_eq "$BAD" "" "the five packages build, with one version"
 # version inside every package: most manifests in the list are absent there, and sed on a missing
 # file exits 2 — under set -e that ended the script before the loop reached the package's own manifest
 BAD=""
-for p in claude-code qwen-code codex gemini; do
+for p in claude-code qwen-code codex gemini kimi-code; do
   run "$PKG/$p/bin/xchg" version; [ "$RC" = 0 ] && [ "$OUT" = "$VER" ] || BAD="$BAD $p"
 done
 assert_eq "$BAD" "" "xchg version works inside every package"
@@ -91,6 +91,20 @@ if command -v qwen >/dev/null 2>&1; then PH="$SB/qwen-home"; mkdir -p "$PH"
   run env HOME="$PH" qwen plugins list
   [ "$RC1" = 0 ] && [ "$RC2" = 0 ] && [ "$RC3" = 0 ] && [ "$VOUT" = "$VER" ] && grep -q "xchg@local" <<< "$OUT" && ok "qwen-code: the plugin validates, installs and loads" || fail "qwen-code: the plugin doesn't validate, install or load" "$OUT"
 else ok "no qwen CLI: qwen-code install skipped"; fi
+if command -v kimi >/dev/null 2>&1 && command -v tmux >/dev/null 2>&1; then PH="$SB/kimi-home"; mkdir -p "$PH/home"
+  TS="xchg-test-$$"; TN=xchg-kimi
+  tmux -L "$TS" -f /dev/null new-session -d -s "$TN" -x 160 -y 48 "env HOME='$PH/home' KIMI_CODE_HOME='$PH/kimi' KIMI_CODE_NO_AUTO_UPDATE=1 KIMI_DISABLE_TELEMETRY=1 TERM=xterm-256color kimi"
+  tmux -L "$TS" set-option -g extended-keys on; tmux -L "$TS" set-option -g extended-keys-format csi-u
+  sleep 3; tmux -L "$TS" send-keys -t "$TN" -l '/plugins list'; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter; sleep 2
+  tmux -L "$TS" send-keys -t "$TN" -l "/plugins install $PKG/kimi-code"; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter
+  for i in $(seq 1 40); do tmux -L "$TS" capture-pane -p -t "$TN" -S -100 > "$PH/confirm"; grep -qF 'Trust and install' "$PH/confirm" && break; sleep 0.25; done
+  tmux -L "$TS" send-keys -t "$TN" Down; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter   # trust and install
+  for i in $(seq 1 20); do [ -f "$PH/kimi/plugins/managed/xchg/.kimi-plugin/plugin.json" ] && break; sleep 0.25; done
+  tmux -L "$TS" send-keys -t "$TN" -l '/plugins info xchg'; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter; sleep 2
+  tmux -L "$TS" capture-pane -p -t "$TN" -S -100 > "$PH/info"; tmux -L "$TS" kill-server 2>/dev/null || true
+  run env HOME="$PH/home" KIMI_CODE_HOME="$PH/kimi" "$PH/kimi/plugins/managed/xchg/bin/xchg" status
+  grep -qF 'state: ok' "$PH/info" && grep -qF 'harness package' <<< "$OUT" && ok "kimi-code: the plugin installs and loads, the client detects package mode" || fail "kimi-code: the plugin doesn't install, load or detect package mode" "$(cat "$PH/info")"$'\n'"$OUT"
+else ok "no kimi CLI or tmux: kimi-code install skipped"; fi
 if command -v codex >/dev/null 2>&1; then PH="$SB/codex-home"; mkdir -p "$PH/.codex"
   run env HOME="$PH" CODEX_HOME="$PH/.codex" codex plugin marketplace add "$PKG/codex"
   run env HOME="$PH" CODEX_HOME="$PH/.codex" codex plugin add xchg@xchg; assert_eq "$RC" 0 "codex: the plugin installs"

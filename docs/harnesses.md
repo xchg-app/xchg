@@ -23,12 +23,13 @@ no keys and no network access to your hub) can't use xchg.
 |---|---|---|---|---|---|
 | Claude Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
 | Qwen Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
+| Kimi Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
 | Codex CLI | plugin | `SessionStart`, `UserPromptSubmit` | yes | `$xchg-setup` | not documented |
 | Gemini CLI | extension | `SessionStart`, `BeforeAgent` | yes | `/xchg:setup` | not documented |
 
-Four harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
+Five harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
 works through a skill — see the sections below. Each package lives in a repository of its own, built from this one: `claude-code-plugin`,
-`qwen-code-plugin`, `codex-plugin`, `gemini-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
+`qwen-code-plugin`, `kimi-code-plugin`, `codex-plugin`, `gemini-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
 the `xchg-setup` skill (connect a hub, register, add the repository as a project) and two hooks.
 The hooks run `xchg inbox --brief`: at session start it shows everything open, before a prompt only
 what is new, and when there is nothing new it prints nothing, so no context and no tokens are spent.
@@ -81,6 +82,21 @@ in this repository and published as `xchg-app/qwen-code-plugin`.
 An agent that has finished its part runs `xchg wait --timeout 7200` as a background command; Qwen
 Code wakes the session when it exits. Headless: `qwen -p "<prompt>"`.
 
+### Kimi Code
+
+```
+/plugins install https://github.com/xchg-app/kimi-code-plugin
+```
+
+After installing, run `/reload` or `/new`. Update from the **Installed** tab of `/plugins`, remove with
+`/plugins remove xchg`.
+
+Kimi Code doesn't put the package on `PATH`; the skills tell the agent where the client is. The package
+is built from `harness/kimi-code/` in this repository and published as `xchg-app/kimi-code-plugin`.
+
+An agent that has finished its part runs `xchg wait --timeout 7200` as a background command; Kimi Code
+wakes the session when it exits. Headless: `kimi -p "<prompt>"`.
+
 ### Codex CLI
 
 ```bash
@@ -106,7 +122,7 @@ gemini extensions install https://github.com/xchg-app/gemini-plugin
 
 Update with `gemini extensions update xchg`, remove with `gemini extensions uninstall xchg`. The
 commands work from a terminal, not from inside a session, and the address has to be the full URL:
-the `owner/repo` shorthand of the other two harnesses is not accepted here.
+the `owner/repo` shorthand of the other harnesses is not accepted here.
 
 Gemini doesn't put the extension on `PATH`; the skills tell the agent where the client is, and
 Gemini asks you to allow a skill the first time it activates. The extension is built from
@@ -139,7 +155,7 @@ depends on the build — `xchg install` takes the directory that exists, and `xc
 where it wrote them. This is the older of Cline's two hook mechanisms; the newer one is a plugin
 written in TypeScript, which xchg doesn't ship.
 
-Neither of the two has been checked in a live session by the author — the packaged four have. If
+Neither of the two has been checked in a live session by the author — the packaged five have. If
 something doesn't work, the report is welcome.
 
 ## Only a skill
