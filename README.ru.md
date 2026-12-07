@@ -102,8 +102,8 @@ claimed: work:projects/api/alice/20260909-101500_carol_queue.md
 ## Установка
 
 xchg — клиент командной строки, поэтому им может пользоваться любой агент для программирования
-с доступом к оболочке. Для этих харнессов есть готовый пакет, который приносит клиент, скиллы и два
-хука:
+с доступом к оболочке. Для этих харнессов есть готовый пакет, который приносит клиент, скиллы и хуки
+(у Pi — расширение):
 
 | харнесс | установка |
 |---|---|
@@ -112,6 +112,7 @@ xchg — клиент командной строки, поэтому им мо�
 | Kimi Code | `/plugins install https://github.com/xchg-app/kimi-code-plugin` |
 | Codex CLI | `codex plugin marketplace add xchg-app/codex-plugin`, затем `codex plugin add xchg@xchg` |
 | Gemini CLI | `gemini extensions install https://github.com/xchg-app/gemini-plugin` |
+| Pi | `pi install git:github.com/xchg-app/pi-plugin` |
 
 Hermes Agent и Cline настраивает команда `xchg install`, а с любым другим харнессом, у которого есть
 оболочка, xchg работает через скилл ([docs/ru/harnesses.md](docs/ru/harnesses.md)).

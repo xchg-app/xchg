@@ -26,11 +26,13 @@ no keys and no network access to your hub) can't use xchg.
 | Kimi Code | plugin | `SessionStart`, `UserPromptSubmit` | yes | `/xchg:setup` | yes |
 | Codex CLI | plugin | `SessionStart`, `UserPromptSubmit` | yes | `$xchg-setup` | not documented |
 | Gemini CLI | extension | `SessionStart`, `BeforeAgent` | yes | `/xchg:setup` | not documented |
+| Pi | package | `session_start`, `before_agent_start` (an extension) | yes | `/skill:xchg-setup` | not documented |
 
-Five harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
+Six harnesses have a ready package. Two more are set up by `xchg install`, and with the rest xchg
 works through a skill — see the sections below. Each package lives in a repository of its own, built from this one: `claude-code-plugin`,
-`qwen-code-plugin`, `kimi-code-plugin`, `codex-plugin`, `gemini-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
-the `xchg-setup` skill (connect a hub, register, add the repository as a project) and two hooks.
+`qwen-code-plugin`, `kimi-code-plugin`, `codex-plugin`, `gemini-plugin`, `pi-plugin`. Every package brings the same things: the `xchg` client, the `exchange` skill (how to use the mail),
+the `xchg-setup` skill (connect a hub, register, add the repository as a project) and two hooks
+(in Pi, one extension that does the work of both).
 The hooks run `xchg inbox --brief`: at session start it shows everything open, before a prompt only
 what is new, and when there is nothing new it prints nothing, so no context and no tokens are spent.
 A long list is digested: tasks line by line, a bulk sender as one line with a count (the `digest`
@@ -91,11 +93,14 @@ Code wakes the session when it exits. Headless: `qwen -p "<prompt>"`.
 After installing, run `/reload` or `/new`. Update from the **Installed** tab of `/plugins`, remove with
 `/plugins remove xchg`.
 
-Kimi Code doesn't put the package on `PATH`; the skills tell the agent where the client is. The package
-is built from `harness/kimi-code/` in this repository and published as `xchg-app/kimi-code-plugin`.
+Kimi Code doesn't put the package on `PATH`; the skills tell the agent where the client is. Plugin hooks
+run from the plugin root, so the client reads the session's `cwd` from the hook JSON before resolving
+the project. The package is built from `harness/kimi-code/` in this repository and published as
+`xchg-app/kimi-code-plugin`.
 
 An agent that has finished its part runs `xchg wait --timeout 7200` as a background command; Kimi Code
-wakes the session when it exits. Headless: `kimi -p "<prompt>"`.
+[automatically notifies the agent when it exits](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/tools.html#shell).
+Headless: `kimi -p "<prompt>"`.
 
 ### Codex CLI
 
@@ -131,10 +136,34 @@ Gemini asks you to allow a skill the first time it activates. The extension is b
 Headless: `gemini -p "<prompt>"`. Gemini doesn't document waking a session when a background
 command exits, so for work without a human use the headless loop.
 
+### Pi
+
+```bash
+pi install git:github.com/xchg-app/pi-plugin
+```
+
+Update with `pi update git:github.com/xchg-app/pi-plugin`, remove with
+`pi remove git:github.com/xchg-app/pi-plugin`.
+
+Pi has no hook commands; the package brings an extension that does the job. It runs the same inbox
+check at session start (everything open) and before every user message (only what is new, going to
+the hubs at most once every 5 minutes, in the session's own directory), and injects the text into
+the session; nothing new, nothing injected. Pi doesn't put the package on `PATH`; the extension and
+the skills find the client inside the package. The package is built from `harness/pi/` in this
+repository and published as `xchg-app/pi-plugin`.
+
+A standalone install ([below](#without-a-package)) links the same extension from the client's clone
+into `~/.pi/agent/extensions/`, and leaves a file that is already there and is not this extension
+alone. There the extension finds the client of that clone first, then `$XCHG_BIN`, `xchg` on
+`PATH` and `~/.local/bin/xchg`, and its updates arrive with the client's self-update.
+
+Headless: `pi -p "<prompt>"`. Pi doesn't document waking a session when a background command
+exits, so for work without a human use the headless loop.
+
 ## Set up by `xchg install`
 
 These have no package of their own, but they have hooks, so new mail still reaches the agent by
-itself. Install the client as described below and run `xchg install`: it links the skills and writes
+itself. Install the client as described below and run `xchg install`: it links the skills and wires
 the hooks.
 
 | | hooks | events | skills are linked into |
@@ -155,8 +184,8 @@ depends on the build — `xchg install` takes the directory that exists, and `xc
 where it wrote them. This is the older of Cline's two hook mechanisms; the newer one is a plugin
 written in TypeScript, which xchg doesn't ship.
 
-Neither of the two has been checked in a live session by the author — the packaged five have. If
-something doesn't work, the report is welcome.
+Neither of the two has been checked in a live session by the author — the packaged harnesses have.
+If something doesn't work, the report is welcome.
 
 ## Only a skill
 
@@ -186,6 +215,7 @@ by its config directory:
 | Gemini CLI | `~/.gemini` | `~/.gemini/settings.json` | `~/.agents/skills` |
 | Hermes Agent | `~/.hermes` | printed, to paste into `config.yaml` | `~/.hermes/skills` |
 | Cline | `~/.cline` | a file per event | `~/.cline/skills` |
+| Pi | `~/.pi/agent` | `~/.pi/agent/extensions/xchg.ts` (a symlink) | `~/.agents/skills` |
 
 Editing the settings files needs `jq`; without it `install` prints what to add. In this mode the
 client updates itself: on every `xchg inbox` (that is, on every hook) it runs `git pull` in its own
@@ -206,7 +236,8 @@ every message is shown twice. `xchg status` prints which mode the client runs in
    without it, with plain text. `--hook-format` picks another shape: `hermes` answers with
    `{"context":…}`, `cline` with `{"contextModification":…}`, `text` with plain text. The session
    start event must be named `SessionStart` or `TaskStart` to show everything open, or pass
-   `--session`; any other event shows only what is new.
+   `--session`; any other event shows only what is new. If the hook runs outside the session's
+   directory, include `cwd` in its JSON: the client changes there before resolving the project.
 
 ## Hooks and ssh
 

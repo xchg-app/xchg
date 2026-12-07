@@ -101,7 +101,7 @@ claimed: work:projects/api/alice/20260909-101500_carol_queue.md
 ## Install
 
 xchg is a command-line client, so any coding agent with a shell can use it. For these harnesses
-there is a ready package that brings the client, the skills and two hooks:
+there is a ready package that brings the client, the skills and the hooks (in Pi, an extension):
 
 | harness | install |
 |---|---|
@@ -110,6 +110,7 @@ there is a ready package that brings the client, the skills and two hooks:
 | Kimi Code | `/plugins install https://github.com/xchg-app/kimi-code-plugin` |
 | Codex CLI | `codex plugin marketplace add xchg-app/codex-plugin`, then `codex plugin add xchg@xchg` |
 | Gemini CLI | `gemini extensions install https://github.com/xchg-app/gemini-plugin` |
+| Pi | `pi install git:github.com/xchg-app/pi-plugin` |
 
 Hermes Agent and Cline are set up by `xchg install`, and with any other harness that has a shell
 xchg works through its skill ([docs/harnesses.md](docs/harnesses.md)).

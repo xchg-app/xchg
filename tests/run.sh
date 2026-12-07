@@ -19,6 +19,8 @@ assert_not_contains() { grep -qF -- "$2" <<< "$1" && fail "must not contain '$2'
 assert_eq() { [ "$1" = "$2" ] && ok "$3" || fail "$3: '$1' != '$2'"; }
 run() { set +e; OUT=$("$@" 2>&1); RC=$?; set -e; }
 hook() { local ev="$1"; shift; printf '{"session_id":"t","hook_event_name":"%s"}' "$ev" | "$@"; }
+hook_from() { local ev="$1" from="$2" cwd="$3"; shift 3
+  jq -nc --arg ev "$ev" --arg cwd "$cwd" '{session_id:"t",hook_event_name:$ev,cwd:$cwd}' | (cd "$from" && "$@"); }
 put() {  # <path in hub> <from> <to> <kind> <title> [re]: a message from someone else, through the second clone
   local re=""; [ -z "${6:-}" ] || re="re: $6"$'\n'
   git -C "$W2" pull -q; mkdir -p "$(dirname "$W2/$1")"
@@ -45,6 +47,28 @@ run "$X" install </dev/null
 run "$X" install </dev/null; assert_eq "$(jq '.hooks.SessionStart | length' "$H/.claude/settings.json")" 1 "install is idempotent: no duplicate hooks"
 run "$X" inbox --brief; assert_eq "$OUT" "" "no hubs: the hook stays silent (0 bytes)"
 
+t "pi extension"
+mkdir -p "$H/.pi/agent/extensions"
+run "$X" install </dev/null
+EXT="$H/.pi/agent/extensions/xchg.ts"
+case "$(readlink "$EXT" 2>/dev/null)" in */harness/pi/xchg.ts) ok "install links the pi extension";; *) fail "pi extension not linked" "$(ls -l "$H/.pi/agent/extensions" 2>&1)";; esac
+[ -L "$H/.agents/skills/exchange" ] && [ -L "$H/.agents/skills/xchg-setup" ] && ok "pi skills linked into ~/.agents/skills" || fail "pi skills not linked"
+# neither a file nor a symlink that is not the extension is ever replaced
+rm "$EXT"; printf '// my own extension\n' > "$EXT"
+run "$X" install </dev/null
+grep -qF '// my own extension' "$EXT" && ok "install leaves a foreign extension file alone" || fail "install overwrote a foreign extension"
+rm "$EXT"; ln -s /etc/hostname "$EXT"
+run "$X" install </dev/null
+[ "$(readlink "$EXT")" = /etc/hostname ] && ok "install leaves a foreign symlink alone" || fail "install replaced a foreign symlink"
+assert_contains "$OUT" "remove it and run xchg install again"
+# status is honest: ok only for the symlink into this checkout
+run "$X" status; assert_contains "$OUT" "pi: extension MISSING"
+# ours but stale — a symlink into another checkout — is re-pointed, not abandoned
+rm "$EXT"; ln -s /nowhere/harness/pi/xchg.ts "$EXT"
+run "$X" install </dev/null
+[ "$(readlink "$EXT")" = "$ROOT/harness/pi/xchg.ts" ] && ok "install re-points a stale extension symlink" || fail "stale symlink not re-pointed" "$(readlink "$EXT")"
+run "$X" status; assert_contains "$OUT" "pi: extension ok"
+
 t "hub, tokens, keys"
 git init -q --bare "$SB/bare-work"
 git config --global init.defaultBranch master   # the hub branch must not depend on the local default
@@ -61,15 +85,15 @@ else ok "no ssh-keygen: key tests skipped"; fi
 t "harness packages"
 PKG="$SB/packages"; VER=$(jq -r .version "$ROOT/harness/gemini/gemini-extension.json")
 BAD=""
-for p in "claude-code .claude-plugin/plugin.json" "qwen-code .qwen-plugin/plugin.json" "codex .codex-plugin/plugin.json" "gemini gemini-extension.json" "kimi-code .kimi-plugin/plugin.json"; do
+for p in "claude-code .claude-plugin/plugin.json" "qwen-code .qwen-plugin/plugin.json" "codex .codex-plugin/plugin.json" "gemini gemini-extension.json" "kimi-code .kimi-plugin/plugin.json" "pi package.json"; do
   set -- $p
   run "$ROOT/tools/package.sh" "$1" "$PKG/$1"; [ "$RC" = 0 ] && [ "$(jq -r .version "$PKG/$1/$2")" = "$VER" ] || BAD="$BAD $1"
 done
-assert_eq "$BAD" "" "the five packages build, with one version"
+assert_eq "$BAD" "" "the six packages build, with one version"
 # version inside every package: most manifests in the list are absent there, and sed on a missing
 # file exits 2 — under set -e that ended the script before the loop reached the package's own manifest
 BAD=""
-for p in claude-code qwen-code codex gemini kimi-code; do
+for p in claude-code qwen-code codex gemini kimi-code pi; do
   run "$PKG/$p/bin/xchg" version; [ "$RC" = 0 ] && [ "$OUT" = "$VER" ] || BAD="$BAD $p"
 done
 assert_eq "$BAD" "" "xchg version works inside every package"
@@ -78,6 +102,10 @@ BARE="$SB/gemini-plugin.git"; git init -q --bare "$BARE"
 run env XCHG_PACKAGE_REPO="$BARE" "$ROOT/tools/publish.sh" gemini "$VER"
 run git -c core.autocrlf=true clone -q "$BARE" "$SB/crlf-clone"
 grep -q "$(printf '\r')" "$SB/crlf-clone/bin/xchg" && fail "the client arrived with CRLF under autocrlf=true" || ok "the client arrives with LF under autocrlf=true"
+# Pi clones a git package under ~/.pi/agent/git/<host>/<path>: there the client is a package client
+PIG="$H/.pi/agent/git/github.com/xchg-app/pi-plugin"; mkdir -p "$(dirname "$PIG")"; cp -R "$PKG/pi" "$PIG"
+run "$PIG/bin/xchg" status; assert_contains "$OUT" "harness package"
+rm -rf "$H/.pi/agent/git"
 # validate doesn't catch load errors: a real install into a separate HOME
 if command -v claude >/dev/null 2>&1; then PH="$SB/claude-home"; mkdir -p "$PH"
   run env HOME="$PH" claude plugin marketplace add "$PKG/claude-code"
@@ -93,17 +121,39 @@ if command -v qwen >/dev/null 2>&1; then PH="$SB/qwen-home"; mkdir -p "$PH"
 else ok "no qwen CLI: qwen-code install skipped"; fi
 if command -v kimi >/dev/null 2>&1 && command -v tmux >/dev/null 2>&1; then PH="$SB/kimi-home"; mkdir -p "$PH/home"
   TS="xchg-test-$$"; TN=xchg-kimi
-  tmux -L "$TS" -f /dev/null new-session -d -s "$TN" -x 160 -y 48 "env HOME='$PH/home' KIMI_CODE_HOME='$PH/kimi' KIMI_CODE_NO_AUTO_UPDATE=1 KIMI_DISABLE_TELEMETRY=1 TERM=xterm-256color kimi"
-  tmux -L "$TS" set-option -g extended-keys on; tmux -L "$TS" set-option -g extended-keys-format csi-u
-  sleep 3; tmux -L "$TS" send-keys -t "$TN" -l '/plugins list'; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter; sleep 2
-  tmux -L "$TS" send-keys -t "$TN" -l "/plugins install $PKG/kimi-code"; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter
-  for i in $(seq 1 40); do tmux -L "$TS" capture-pane -p -t "$TN" -S -100 > "$PH/confirm"; grep -qF 'Trust and install' "$PH/confirm" && break; sleep 0.25; done
-  tmux -L "$TS" send-keys -t "$TN" Down; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter   # trust and install
-  for i in $(seq 1 20); do [ -f "$PH/kimi/plugins/managed/xchg/.kimi-plugin/plugin.json" ] && break; sleep 0.25; done
-  tmux -L "$TS" send-keys -t "$TN" -l '/plugins info xchg'; sleep 1; tmux -L "$TS" send-keys -t "$TN" Enter; sleep 2
-  tmux -L "$TS" capture-pane -p -t "$TN" -S -100 > "$PH/info"; tmux -L "$TS" kill-server 2>/dev/null || true
+  kimi_tmux() { tmux -L "$TS" "$@"; }
+  kimi_send() { kimi_tmux send-keys -t "$TN" -l "$1" || return 1
+    kimi_wait "$1" "$PH/input" || return 1
+    for i in $(seq 1 20); do
+      kimi_tmux send-keys -t "$TN" Enter || return 1; sleep 0.25
+      kimi_tmux capture-pane -p -t "$TN" -S -100 > "$PH/input" 2>/dev/null || true
+      grep -qF "> $1" "$PH/input" || return 0
+    done; return 1
+  }
+  kimi_wait() { local pattern="$1" file="$2"
+    for i in $(seq 1 80); do
+      kimi_tmux capture-pane -p -t "$TN" -S -100 > "$file" 2>/dev/null || true
+      grep -qF -- "$pattern" "$file" && return 0; sleep 0.25
+    done; return 1
+  }
+  kimi_case() {
+    kimi_tmux -f /dev/null new-session -d -s "$TN" -x 160 -y 48 "env HOME='$PH/home' KIMI_CODE_HOME='$PH/kimi' KIMI_CODE_NO_AUTO_UPDATE=1 KIMI_DISABLE_TELEMETRY=1 TERM=xterm-256color kimi" || return 1
+    kimi_tmux set-option -g extended-keys on || return 1; kimi_tmux set-option -g extended-keys-format csi-u || return 1
+    kimi_wait 'Trust this project?' "$PH/ready" || return 1
+    kimi_tmux send-keys -t "$TN" Enter || return 1
+    kimi_wait 'Welcome to Kimi Code' "$PH/ready" || return 1
+    kimi_send "/plugins install $PKG/kimi-code" || return 1
+    kimi_wait 'Trust and install' "$PH/confirm" || return 1
+    kimi_tmux send-keys -t "$TN" Down Enter || return 1   # trust and install
+    for i in $(seq 1 80); do [ -f "$PH/kimi/plugins/managed/xchg/.kimi-plugin/plugin.json" ] && break; sleep 0.25; done
+    [ -f "$PH/kimi/plugins/managed/xchg/.kimi-plugin/plugin.json" ] || return 1
+    kimi_send '/plugins info xchg' || return 1
+    kimi_wait 'state: ok' "$PH/info"
+  }
+  : > "$PH/info"; run kimi_case; KRC=$RC; KOUT=$OUT
+  kimi_tmux kill-server 2>/dev/null || true
   run env HOME="$PH/home" KIMI_CODE_HOME="$PH/kimi" "$PH/kimi/plugins/managed/xchg/bin/xchg" status
-  grep -qF 'state: ok' "$PH/info" && grep -qF 'harness package' <<< "$OUT" && ok "kimi-code: the plugin installs and loads, the client detects package mode" || fail "kimi-code: the plugin doesn't install, load or detect package mode" "$(cat "$PH/info")"$'\n'"$OUT"
+  [ "$KRC" = 0 ] && grep -qF 'harness package' <<< "$OUT" && ok "kimi-code: the plugin installs and loads, the client detects package mode" || fail "kimi-code: the plugin doesn't install, load or detect package mode" "$KOUT"$'\n'"$(cat "$PH/info")"$'\n'"$OUT"
 else ok "no kimi CLI or tmux: kimi-code install skipped"; fi
 if command -v codex >/dev/null 2>&1; then PH="$SB/codex-home"; mkdir -p "$PH/.codex"
   run env HOME="$PH" CODEX_HOME="$PH/.codex" codex plugin marketplace add "$PKG/codex"
@@ -112,6 +162,13 @@ else ok "no codex CLI: codex install skipped"; fi
 if command -v gemini >/dev/null 2>&1; then PH="$SB/gemini-home"; mkdir -p "$PH"
   run bash -c "yes y | HOME='$PH' gemini extensions install '$PKG/gemini' --consent"; assert_eq "$RC" 0 "gemini: the extension installs"
 else ok "no gemini CLI: gemini install skipped"; fi
+# pi install of a git source needs a reachable remote: a local path loads the same files; rpc mode
+# loads the extensions and the skills without a model and reports an extension that fails to load
+if command -v pi >/dev/null 2>&1; then PH="$SB/pi-home"; mkdir -p "$PH"
+  run env HOME="$PH" pi install "$PKG/pi"; RC1=$RC
+  run bash -c "cd '$PH' && printf '%s\\n' '{\"type\":\"get_commands\",\"id\":\"1\"}' | HOME='$PH' timeout 60 pi --mode rpc --offline 2>&1"
+  [ "$RC1" = 0 ] && grep -qF '"skill:xchg-setup"' <<< "$OUT" && ! grep -qF "Failed to load extension" <<< "$OUT" && ok "pi: the package installs and loads" || fail "pi: the package doesn't install or load" "$OUT"
+else ok "no pi CLI: pi install skipped"; fi
 
 t "projects and agents"
 run in_api "$X" projects add api --repo "git@example.com:team/api.git"; assert_contains "$OUT" "agent registered: work:@api:alice"
@@ -216,6 +273,9 @@ run in_api hook UserPromptSubmit "$X" inbox --brief
 assert_eq "$(jq -r .hookSpecificOutput.hookEventName <<< "$OUT")" UserPromptSubmit "hook output is valid JSON with the event name"
 run in_api hook UserPromptSubmit "$X" inbox --brief; assert_eq "$OUT" "" "a repeated hook on the same stays silent (0 bytes)"
 run in_api hook SessionStart "$X" inbox --brief; assert_contains "$OUT" "Not for the api agent"   # session start shows what is open again
+put projects/api/alice/20260910-095500_bob_hook-cwd.md bob/api @api:alice task "The hook uses the session cwd"
+run hook_from UserPromptSubmit "$SB" "$SB/repos/api" "$X" inbox --brief
+assert_contains "$OUT" "The hook uses the session cwd"
 put projects/api/alice/20260910-095000_bob_quote.md bob/api @api:alice task 'Quote "this" and back\slash'
 run in_api hook BeforeAgent "$X" inbox --brief
 assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<< "$OUT")" 'Quote "this" and back\slash'   # quotes and backslashes are escaped

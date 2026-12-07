@@ -5,7 +5,7 @@
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-usage() { echo "usage: tools/package.sh <claude-code|qwen-code|codex|gemini|kimi-code> <output directory>" >&2; exit 2; }
+usage() { echo "usage: tools/package.sh <claude-code|qwen-code|codex|gemini|kimi-code|pi> <output directory>" >&2; exit 2; }
 
 name="${1:-}"; out="${2:-}"
 [ -n "$name" ] && [ -n "$out" ] || usage
@@ -36,11 +36,15 @@ gemini extensions install https://github.com/xchg-app/gemini-plugin
     install='```
 /plugins install https://github.com/xchg-app/kimi-code-plugin
 ```' ;;
+  pi) title="Pi package"; manifest="package.json"
+    install='```bash
+pi install git:github.com/xchg-app/pi-plugin
+```' ;;
   *) usage ;;
 esac
 
 rm -rf "$out"; mkdir -p "$out"
-# the harness files: manifests, hooks, commands
+# the harness files: manifests, hooks, commands, extensions
 (cd "$src" && find . -mindepth 1 -maxdepth 1 -exec cp -R {} "$out/" \;)
 # the shared part, dereferenced: a package must stand on its own
 for shared in bin skills hub LICENSE; do cp -RL "$ROOT/$shared" "$out/$shared"; done
