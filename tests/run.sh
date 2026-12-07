@@ -276,6 +276,9 @@ run in_api hook SessionStart "$X" inbox --brief; assert_contains "$OUT" "Not for
 put projects/api/alice/20260910-095500_bob_hook-cwd.md bob/api @api:alice task "The hook uses the session cwd"
 run hook_from UserPromptSubmit "$SB" "$SB/repos/api" "$X" inbox --brief
 assert_contains "$OUT" "The hook uses the session cwd"
+run hook_from SessionStart "$SB/repos/api" "$SB/no-such-dir" "$X" inbox --brief
+assert_eq "$RC" 0 "a missing hook cwd leaves the client in the process cwd"
+assert_contains "$OUT" "The hook uses the session cwd"
 put projects/api/alice/20260910-095000_bob_quote.md bob/api @api:alice task 'Quote "this" and back\slash'
 run in_api hook BeforeAgent "$X" inbox --brief
 assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<< "$OUT")" 'Quote "this" and back\slash'   # quotes and backslashes are escaped

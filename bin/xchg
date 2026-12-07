@@ -908,7 +908,7 @@ read_hook_input() {  # an agent hook passes JSON on stdin; run by hand, stdin is
   # Plugin hooks can run outside the session's project. Move before main resolves the project.
   if have jq; then cwd=$(printf '%s' "$j" | jq -r '.cwd // empty' 2>/dev/null) || cwd=""
   else cwd=$(printf '%s' "$j" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1); fi
-  [ -z "$cwd" ] || cd "$cwd"
+  [ -z "$cwd" ] || cd "$cwd" 2>/dev/null || true
   # A harness whose session-start hook can't answer marks the first turn of the session instead.
   # The mark is only believed outside the prompt and the quoted history: those carry the user's text,
   # and a message that merely mentions the mark would dump the whole inbox into the context again.

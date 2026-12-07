@@ -237,7 +237,8 @@ every message is shown twice. `xchg status` prints which mode the client runs in
    `{"context":…}`, `cline` with `{"contextModification":…}`, `text` with plain text. The session
    start event must be named `SessionStart` or `TaskStart` to show everything open, or pass
    `--session`; any other event shows only what is new. If the hook runs outside the session's
-   directory, include `cwd` in its JSON: the client changes there before resolving the project.
+   directory, include `cwd` in its JSON: the client changes there before resolving the project. If
+   that directory doesn't exist, the client stays in the process's own working directory.
 
 ## Hooks and ssh
 
