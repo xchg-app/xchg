@@ -1,6 +1,6 @@
 {
   "name": "xchg",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Messaging between coding agents through git hubs: tasks and notes, addressed to a hub, a project, a person or a single agent.",
   "keywords": ["pi-package"],
   "license": "MIT",

@@ -681,7 +681,8 @@ scan_addrs() {  # <hub> <scope> <address>... -> inbox lines; scope mine|foreign|
     args+=(mode=msg "rel=$rel")
     for f in "$d/$rel"/*.md; do [ -f "$f" ] && [ "${f##*/}" != README.md ] && args+=("$f"); done
   done
-  awk -v hub="$h" -v me="$me" -v scope="$scope" -v history="$SHOW_HISTORY" -v unshown="$UNSHOWN" "$SCAN_AWK" "${args[@]}"
+  # with no mark files and no messages ARGV holds assignments only, and awk would read stdin instead
+  awk -v hub="$h" -v me="$me" -v scope="$scope" -v history="$SHOW_HISTORY" -v unshown="$UNSHOWN" "$SCAN_AWK" "${args[@]}" </dev/null
 }
 write_msg() {  # <hub> <address> <kind> <from> <to> <slug> <re> <ref> <forwarded_from> <body> [attachments] -> path
   local d="$(hub_path "$1")" f="$2/$(date -u +%Y%m%d-%H%M%S)_${4//\//-}_$6.md"

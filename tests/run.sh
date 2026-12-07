@@ -177,6 +177,11 @@ run in_web "$X" projects add --repo "git@example.com:team/web.git"
 mkdir -p "$SB/repos/sec"; git init -q "$SB/repos/sec"; git -C "$SB/repos/sec" remote add origin "https://alice:SECRET@example.invalid/team/sec.git"
 run bash -c "cd '$SB/repos/sec' && '$X' projects add sec"
 assert_not_contains "$(cat "$H/exchange/work/projects/sec/README.md" "$H/exchange/work/projects/sec/alice/README.md")" "SECRET"
+# a hub with no messages gives the scan no files to read: it must not fall back to stdin, which a
+# background script or an agent's tool leaves open and silent
+mkfifo "$SB/quiet"
+run bash -c "cd '$SB/repos/sec' && timeout 20 '$X' inbox <> '$SB/quiet'"
+assert_eq "$RC" 0 "inbox on a hub with no messages doesn't wait on an open silent stdin"; assert_contains "$OUT" "no new messages"
 
 t "addresses"
 printf '| bob | Борис Петров | боря | bob@example.com |\n| carol | Кэрол | | carol@example.com |\n' >> "$H/exchange/work/contacts.md"
