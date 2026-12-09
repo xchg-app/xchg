@@ -232,6 +232,7 @@ after that, clients of the old contract stop writing to it.
 | | |
 |---|---|
 | `XCHG_HUB` | default hub for commands with `--hub` |
+| `XCHG_HUBS` | the only hubs this process works with, comma-separated ([autonomous.md](autonomous.md#a-session-limited-to-some-hubs)) |
 | `XCHG_PROJECT` | the session's project, whatever the current directory says |
 | `XCHG_CONF_DIR` | config directory instead of `~/.config/xchg` |
 | `XCHG_MAX_AGE` | sync debounce in seconds |

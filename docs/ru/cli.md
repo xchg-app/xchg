@@ -231,6 +231,7 @@ xchg sync [--hub H] | xchg log [n] [--hub H] | xchg status | xchg install | xchg
 | | |
 |---|---|
 | `XCHG_HUB` | хаб по умолчанию для команд с `--hub` |
+| `XCHG_HUBS` | единственные хабы, с которыми работает этот процесс, через запятую ([autonomous.md](autonomous.md#сессия-ограниченная-частью-хабов)) |
 | `XCHG_PROJECT` | проект сессии, что бы ни говорил текущий каталог |
 | `XCHG_CONF_DIR` | каталог конфига вместо `~/.config/xchg` |
 | `XCHG_MAX_AGE` | дебаунс синхронизации в секундах |

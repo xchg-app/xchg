@@ -118,6 +118,7 @@ bind_key() {  # <clone path> <key path>: remember the key in the clone
   git -C "$1" config core.sshCommand "$(ssh_cmd "$2")"
 }
 require_hubs() { [ ${#HUBS[@]} -gt 0 ] && return 0
+  [ -z "$SCOPE" ] || [ ${#NOCLONE_MSGS[@]} -gt 0 ] || die "XCHG_HUBS=$SCOPE names no connected hub (all of them: XCHG_HUBS= xchg hubs)"
   [ ${#NOCLONE_MSGS[@]} -gt 0 ] && { printf 'xchg: %s\n' "${NOCLONE_MSGS[@]}" >&2; exit 1; }
   die "no hubs: xchg hub add <name> <remote> or xchg hub init <name>"; }
 # A clone is a .git with HEAD. Directories with xchg's own state (.git/xchg-*) alone are not one: a client
@@ -140,8 +141,25 @@ drop_stale_state() {  # <path>: a .git holding nothing but xchg's own state is i
   for e in "$1"/.git/* "$1"/.git/.[!.]*; do [ -e "$e" ] || continue; case "${e##*/}" in (xchg-*) ;; (*) return 0;; esac; done
   rm -rf "$1/.git"
 }
+# XCHG_HUBS=work,team narrows this process to the named hubs. The others leave the registry right after
+# it is read, so no command lists, syncs, resolves or mentions them; the config file is never rewritten
+# from the registry in memory, so they stay in it.
+SCOPE="" HIDDEN_HUBS=" "
+in_scope() { [ -z "$SCOPE" ] && return 0; case ",$SCOPE," in (*,"$1",*) return 0;; esac; return 1; }
+hidden_hub() { case "$HIDDEN_HUBS" in (*" $1 "*) return 0;; esac; return 1; }
+out_of_scope() { die "hub '$1' is outside XCHG_HUBS=$SCOPE: this session works with the hubs named there (xchg hubs)"; }
+drop_out_of_scope() {
+  [ -n "$SCOPE" ] || return 0
+  local i=0 h hs=() ps=() rs=() ls=() ks=()
+  for h in ${HUBS[@]+"${HUBS[@]}"}; do
+    if in_scope "$h"; then hs+=("$h"); ps+=("${HUB_PATHS[$i]:-}"); rs+=("${HUB_REMOTES[$i]:-}"); ls+=("${HUB_LOGINS[$i]:-}"); ks+=("${HUB_KEYS[$i]:-}")
+    else HIDDEN_HUBS="$HIDDEN_HUBS$h "; fi
+    i=$((i+1)); done
+  HUBS=(${hs[@]+"${hs[@]}"}); HUB_PATHS=(${ps[@]+"${ps[@]}"}); HUB_REMOTES=(${rs[@]+"${rs[@]}"})
+  HUB_LOGINS=(${ls[@]+"${ls[@]}"}); HUB_KEYS=(${ks[@]+"${ks[@]}"})
+}
 noclone_of() { local i=0 h; for h in ${NOCLONE_HUBS[@]+"${NOCLONE_HUBS[@]}"}; do [ "$h" = "$1" ] && { echo "${NOCLONE_MSGS[$i]}"; return 0; }; i=$((i+1)); done; return 1; }
-need_hub() { is_hub "$1" && return 0; local m; m=$(noclone_of "$1") && die "$m"; die "no hub '$1' (xchg hubs)"; }
+need_hub() { is_hub "$1" && return 0; in_scope "$1" || out_of_scope "$1"; local m; m=$(noclone_of "$1") && die "$m"; die "no hub '$1' (xchg hubs)"; }
 noclone_note() { [ ${#NOCLONE_MSGS[@]} -gt 0 ] && printf 'xchg: %s\n' "${NOCLONE_MSGS[@]}"; return 0; }
 hub_login()  { local i l=""; if i=$(hub_idx "$1"); then l="${HUB_LOGINS[$i]:-}"; fi; echo "${l:-${USER:-$(id -un)}}"; }
 hub_has_remote() { git -C "$(hub_path "$1")" remote get-url origin >/dev/null 2>&1; }
@@ -154,7 +172,7 @@ hub_audience() {  # <hub>... -> "work (5 people), me (only you)": who would read
 }
 default_hub() {
   [ -n "$CUR_HUB" ] && { echo "$CUR_HUB"; return; }
-  [ -n "$CFG_DEFAULT" ] && { need_hub "$CFG_DEFAULT"; echo "$CFG_DEFAULT"; return; }
+  [ -n "$CFG_DEFAULT" ] && ! hidden_hub "$CFG_DEFAULT" && { need_hub "$CFG_DEFAULT"; echo "$CFG_DEFAULT"; return; }
   [ ${#HUBS[@]} -eq 1 ] && { echo "${HUBS[0]}"; return; }
   die "several hubs (${HUBS[*]-}): add a hub: prefix or set default = <hub> in $CONF"
 }
@@ -359,6 +377,7 @@ parse_addr() {  # <[hub:]part[:part]> -> A_HUB A_REL A_LABEL
   IFS=: read -r -a parts <<< "$spec"
   [ ${#parts[@]} -gt 0 ] || udie "empty address"
   if [ ${#parts[@]} -gt 1 ] && is_hub "${parts[0]}"; then hub="${parts[0]}"; parts=("${parts[@]:1}")
+  elif [ ${#parts[@]} -gt 1 ] && hidden_hub "${parts[0]}"; then out_of_scope "${parts[0]}"
   elif [ ${#parts[@]} -gt 1 ] && noclone_of "${parts[0]}" >/dev/null; then need_hub "${parts[0]}"; fi
   for t in "${parts[@]}"; do
     case "$t" in
@@ -454,6 +473,7 @@ resolve_projects() {  # fills CUR_PROJECT (the clone's answer) and CUR_HUB_PROJE
   root=$(repo_root) || return 0
   o=$(git -C "$root" config --get xchg.project 2>/dev/null || true); CUR_PROJECT="${o:-${root##*/}}"
   CUR_HUB=$(git -C "$root" config --get xchg.hub 2>/dev/null || true)
+  hidden_hub "$CUR_HUB" && CUR_HUB=""
   if [ -n "$CUR_HUB" ] && ! is_hub "$CUR_HUB"; then
     if noclone_of "$CUR_HUB" >/dev/null; then warn "git config xchg.hub = $CUR_HUB, ignored: $(noclone_of "$CUR_HUB")"
     else warn "git config xchg.hub = $CUR_HUB, but there is no such hub (xchg hubs); ignored"; fi; CUR_HUB=""; fi
@@ -1394,6 +1414,7 @@ check_reason() {  # <remote> <own key or ""> <stderr of git> -> the cause and th
 }
 cmd_hub() {
   local sub="${1:-}"; shift || true
+  [ -z "${1:-}" ] || in_scope "$1" || out_of_scope "$1"
   case "$sub" in
     init)
       local name="${1:-}" path="" remote="" login="" key=""; shift || true
@@ -1625,7 +1646,7 @@ cmd_install() {
 }
 cmd_status() {
   echo "xchg $(cmd_version)  ($XCHG_ROOT, contract $XCHG_CONTRACT, $([ "$PLUGIN_MODE" = 1 ] && echo 'harness package' || echo 'standalone install'))"
-  echo "config: $CONF ($CONF_MODE); default: ${CFG_DEFAULT:--}; project here: $(cur_project 2>/dev/null || echo '-'); hub for this repository: ${CUR_HUB:--}"
+  echo "config: $CONF ($CONF_MODE); default: $(hidden_hub "$CFG_DEFAULT" && echo - || echo "${CFG_DEFAULT:--}"); project here: $(cur_project 2>/dev/null || echo '-'); hub for this repository: ${CUR_HUB:--}"
   local h d st ahead; for h in ${HUBS[@]+"${HUBS[@]}"}; do d="$(hub_path "$h")"
     if hub_cloned "$h"; then st="synced $([ -f "$d/.git/xchg-last-sync" ] && echo "$(rel_time "$(cat "$d/.git/xchg-last-sync")") ago" || echo never)"
       ahead=$(git -C "$d" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0); [ "$ahead" != 0 ] && st="$st, not pushed: $ahead"
@@ -1713,7 +1734,7 @@ main() {
   case "${1:-help}" in help|-h|--help) cmd_help "${2:-}"; exit 0;; version) cmd_version; exit 0;; esac
   case "${2:-}" in -h|--help) cmd_help "$1"; exit 0;; esac
   if [ "${1:-}" = inbox ]; then case " $* " in *" --brief "*) read_hook_input;; esac; fi
-  load_conf
+  load_conf; SCOPE="${XCHG_HUBS:-}"; SCOPE="${SCOPE// /}"; drop_out_of_scope
   case "${1:-}" in hub|hubs|status) ;; *) drop_uncloned;; esac
   resolve_projects; [ -z "${XCHG_PROJECT:-}" ] || use_project "$XCHG_PROJECT"
   case "${1:-help}" in

@@ -56,6 +56,26 @@ A service that writes to a hub on a schedule should check the exit code: `4` mea
 written locally but the hub was unreachable. There is no need to push it separately — the next
 `xchg sync` (or any `inbox`/`wait`) does that as soon as the hub responds.
 
+## A session limited to some hubs
+
+An agent launched for one team should not see your other hubs: the hooks would put their mail,
+their "N more messages" lines and their contact books into its context, and it would mention them
+where the team reads. Launch it with `XCHG_HUBS`:
+
+```bash
+XCHG_HUBS=work <agent> "..."        # several hubs: XCHG_HUBS=work,team
+```
+
+For that process and the hooks of its session the other hubs do not exist: `inbox`, `wait`, `who`,
+`projects`, `sent`, `hubs` and `status` leave them out, an address resolves only in the named hubs,
+a file of another hub is not found, and `send`, `post`, `reply` and `forward` to a hub outside the
+list refuse (`hub 'me' is outside XCHG_HUBS=work`). `default` in `xchg.conf` and `git config xchg.hub`
+are ignored when they name a hub outside the list. A name in the list that is not a connected hub
+is skipped.
+
+This keeps the context clean; it is not a security boundary: an agent with a shell can unset the
+variable.
+
 ## What is configured on the client
 
 xchg delivers messages and waits for new ones — nothing more. Launching agents, the permission mode

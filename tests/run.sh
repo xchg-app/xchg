@@ -330,6 +330,17 @@ S=$(ls "$H/exchange/work/projects/api/alice/"*schema.md)
 run in_api "$X" forward "$S" me:@api:alice --note "moving it"
 assert_contains "$(cat "$(ls -t "$H/exchange/me/projects/api/alice/"*fwd*.md | head -1)")" "forwarded_from: work/projects/api/alice/"
 
+t "XCHG_HUBS: the session sees only the named hubs"
+run in_api "$X" inbox --all; assert_contains "$OUT" "Started"
+run in_api env XCHG_HUBS=work "$X" inbox --all; ALL="$OUT"
+run hook SessionStart in_api env XCHG_HUBS=work "$X" inbox --brief --hook-format text
+! grep -qE 'Started|^me |hub me' <<< "$ALL$OUT" && ok "inbox and the session hook say nothing of a hub outside XCHG_HUBS" || fail "a hub outside XCHG_HUBS shows up" "$ALL$OUT"
+run env XCHG_HUBS=work "$X" hubs; grep -q '^me' <<< "$OUT" && fail "hubs lists a hub outside XCHG_HUBS" "$OUT" || ok "hubs lists only the named hubs"
+run in_api env XCHG_HUBS=work "$X" send @api:alice scoped <<< '# Scoped'; assert_contains "$OUT" "sent: work:projects/api/alice/"   # no second hub to be ambiguous with
+n0=$(ls "$H/exchange/me/projects/web/alice/" | wc -l)
+run in_api env XCHG_HUBS=work "$X" send me:@web:alice leak <<< '# Leak'
+[ "$RC" = 1 ] && grep -qF "outside XCHG_HUBS=work" <<< "$OUT" && [ "$(ls "$H/exchange/me/projects/web/alice/" | wc -l)" = "$n0" ] && ok "a send to a hub outside XCHG_HUBS is refused" || fail "a send left XCHG_HUBS" "$OUT"
+
 t "attachments arrive byte for byte"
 printf '\x89PNG\r\n\x1a\n\x00\x01binary' > "$SB/shot.png"
 printf '<html>\r\n<body>crlf stays</body>\r\n</html>\r\n' > "$SB/page.html"
