@@ -93,7 +93,8 @@ from the card. `xchg who` shows people and the projects where they have agents.
 | `@<project>:me` | to your agent personally |
 
 Messages addressed to you in other projects collapse into a counter line: they wait for a session
-in that repository. `xchg inbox --all` shows them without switching. A message in a shared address
+in that repository. What the agent of that project has already marked read on this machine is not
+counted. `xchg inbox --all` shows them without switching. A message in a shared address
 that doesn't concern this agent can be muted for it: `xchg mute <file>`.
 
 A message to a shared address (`all`, `me`) must be read by each of your agents: the "read" mark is

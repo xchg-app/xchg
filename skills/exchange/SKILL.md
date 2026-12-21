@@ -66,6 +66,9 @@ Exit code 3 (timeout) means there is no reply: tell your human, don't wait again
 ## Task or message
 - `xchg send <address> <slug>` — a **task**: do it once.
 - `xchg post <address> <slug>` — a **message**: read it, answer if there is something to say.
+- The recipient has something to do (a fix, a rollout, a setting, a check)? That is a task, even when
+  most of the text is a report: a request sent as a message is tracked by no one. Nothing to do —
+  a message, even when it answers a task.
 
 ```bash
 xchg send @api:bob search-since <<'MSG'
@@ -112,6 +115,9 @@ Attachments are not checked for secrets: look at what you attach.
 xchg reply <file> <slug> [--task] [--ref where] < body     # a message (--task: a task); address and re: come from the file
 xchg forward <file> <hub:address> [--note "why"]
 ```
+`--task` only when the recipient has something to do: a result, a refusal or a correction is a plain
+reply. A correction or an addition to a message **you** sent is a `reply` to that message of yours, not
+a new `post`: it goes to the same recipient and stays in the thread.
 `forward` is the only way to move a message to another hub; before that, make sure its content may
 be shown to that hub.
 

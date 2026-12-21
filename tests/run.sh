@@ -305,6 +305,12 @@ run in_api "$X" inbox; assert_not_contains "$OUT" "Answer for web"
 run in_web "$X" inbox; assert_contains "$OUT" "Answer for web"
 run in_api hook UserPromptSubmit "$X" inbox --brief; run in_api hook UserPromptSubmit "$X" inbox --brief; assert_eq "$OUT" "" "the count of other projects is not repeated on every prompt"
 
+t "a message the agent of another project has read is not counted for it"
+put projects/web/alice/20260910-130000_bob-api_readbyweb.md bob/api @web:alice message "Read by the web agent"
+run in_api "$X" inbox --all; assert_contains "$OUT" "Read by the web agent"
+run in_web "$X" seen @web:me
+run in_api "$X" inbox --all; assert_not_contains "$OUT" "Read by the web agent"
+
 t "outside a repository nothing is signed by the person in silence"
 mkdir -p "$SB/scratch"; out() { ( cd "$SB/scratch" && "$X" "$@" ); }
 run out post bob lost <<< '# From nowhere'

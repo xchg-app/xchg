@@ -689,7 +689,7 @@ fm == 1 && re == "" && sub(/^re: */, "") { re = $0; next }
 fm == 1 && att == "" && sub(/^attachments: */, "") { att = $0; next }
 END { flush() }'
 scan_addrs() {  # <hub> <scope> <address>... -> inbox lines; scope mine|foreign|"" (how to treat replies in people/<me>)
-  local h="$1" scope="$2" d me p who f cf rel args=(); shift 2
+  local h="$1" scope="$2" d me p who f cf rel op args=(); shift 2
   d=$(hub_path "$h"); me=$(hub_login "$h"); p=$(cur_project "$h"); who="${p:-shell}"
   args=(mode=set set=shown); [ -f "$d/.git/xchg-shown/$who" ] && args+=("$d/.git/xchg-shown/$who")
   args+=(set=others); for f in "$d"/.git/xchg-shown/*; do [ -f "$f" ] && [ "${f##*/}" != "$who" ] && args+=("$f"); done
@@ -698,6 +698,9 @@ scan_addrs() {  # <hub> <scope> <address>... -> inbox lines; scope mine|foreign|
   for rel in "$@"; do [ -d "$d/$rel" ] || continue
     cf="$d/.git/xchg-read/$who--${rel//\//_}"
     args+=(mode=set "set=read:$rel"); [ -f "$cf" ] && args+=("$cf")
+    # an address of another project: what its own agent has read in this clone no longer waits for it
+    case "$rel" in (projects/*) op="${rel#projects/}"; op="${op%%/*}"
+      cf="$d/.git/xchg-read/$op--${rel//\//_}"; [ "$op" != "$who" ] && [ -f "$cf" ] && args+=("$cf");; esac
     args+=(mode=msg "rel=$rel")
     for f in "$d/$rel"/*.md; do [ -f "$f" ] && [ "${f##*/}" != README.md ] && args+=("$f"); done
   done
