@@ -423,6 +423,24 @@ run bash -c "cd '$SB/repos/api-fork' && '$X' agent"; assert_eq "$OUT" "work:@api
 git -C "$SB/repos/api-fork" config xchg.project web
 run bash -c "cd '$SB/repos/api-fork' && '$X' agent"; assert_eq "$OUT" "work:@web:alice" "git config xchg.project wins over origin"
 
+t "several projects in one repository: the nearest .xchg names the project"
+F="$SB/repos/My Files"; mkdir -p "$F/culture/films" "$F/books" "$F/new" "$F/bad"; git init -q "$F"
+git -C "$F" remote add origin https://example.com/team/api.git   # the card of api names it: .xchg must win
+echo 'project = none' > "$F/.xchg"; echo 'space = example.com/alice' > "$F/culture/films/.xchg"; echo 'project = culture' > "$F/culture/.xchg"; printf 'project = books\r\n' > "$F/books/.xchg"; echo 'project = Bad Name' > "$F/bad/.xchg"
+in_f() { local d="$1"; shift; ( cd "$F/$d" && "$@" ); }
+run in_f culture "$X" projects add; assert_contains "$OUT" "project added: work:projects/culture"
+run in_f books "$X" projects add books; assert_eq "$(git -C "$F" config --get xchg.project || true)" "" "projects add doesn't pin the whole repository"
+run in_f culture/films "$X" agent; assert_eq "$OUT" "work:@culture:alice" "a .xchg without a project line leaves it to the one above"
+run in_f books "$X" agent; assert_eq "$OUT" "work:@books:alice" "the next directory is another project"
+in_f culture "$X" inbox >/dev/null; in_f books "$X" inbox >/dev/null   # a new agent has older mail marked read: be known first
+put projects/culture/20260913-100000_bob_film.md bob/api @culture message "A film"
+run in_f books "$X" inbox; assert_not_contains "$OUT" "A film"
+run in_f culture "$X" inbox; assert_contains "$OUT" "A film"
+run in_f new "$X" send bob nobody <<< '# From nowhere'; assert_eq "$RC" 2 "project = none is inherited: no agent, the message is refused"
+run in_f bad "$X" agent; assert_eq "$RC" 1 "an invalid name is no project, not a guess"; assert_contains "$OUT" "is not a valid project name"
+git init -q "$F/culture/web"
+run in_f culture/web "$X" agent; assert_eq "$OUT" "work:@web:alice" "a clone inside keeps its own project"
+
 t "a long hook list is digested: tasks line by line, a bulk sender one line"
 run in_api "$X" seen all; run in_api "$X" seen @api   # the bulk of the previous section
 for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14; do

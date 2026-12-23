@@ -437,9 +437,11 @@ repo_root() {  # root of the main repository (the primary one for a worktree); e
   dirname "$common"
 }
 # The session's project in a hub is found in this order, each step falling back to the next:
-# git config xchg.project in the clone; the project whose card names this clone's origin; the name
-# of the main repository (the primary one for a worktree). A clone named differently from the
-# project still gets its mail, and a renamed origin only costs a warning, never the mail.
+# git config xchg.project in the clone; the nearest .xchg file from the current directory up to the
+# root of the working copy (several projects in one repository; "project = none" is no project at
+# all); the project whose card names this clone's origin; the name of the main repository (the
+# primary one for a worktree). A clone named differently from the project still gets its mail, and a
+# renamed origin only costs a warning, never the mail.
 CUR_PROJECT=""; CUR_PROJECT_SET=0; CUR_HUB_PROJECTS=""   # resolved once in main: it is asked all over
 CUR_HUB=""   # git config xchg.hub: the hub this clone writes to when an address without a prefix fits several
 # Repository addresses are compared in one spelling: host/path, lower case, without the scheme,
@@ -462,11 +464,29 @@ card_matches() {  # <hub> <normalized origin> -> projects whose card names this 
     !seen && sub(/^(Repository|Репозиторий): */, "") { seen = 1; if (norm($0) == want) { n = split(FILENAME, a, "/"); print a[n-1] } }' "$d"/*/README.md 2>/dev/null
   return 0
 }
-repo_project() {  # the clone's own answer: xchg.project, else the name of the main repository
-  local root o; root=$(repo_root) || return 0
-  o=$(git -C "$root" config --get xchg.project 2>/dev/null || true)
-  echo "${o:-${root##*/}}"
+# .xchg is shared by the parts of xchg (mail here, memory in memory-3layer): "key = value" lines, and
+# each key is taken from the nearest file that has it. The client reads only project and skips the rest.
+DIR_FILE=""; DIR_PROJECT=""   # the .xchg file that settles the project here and its name; empty for none
+dir_project() {  # fills DIR_FILE and DIR_PROJECT; exit 1 when no .xchg names a project
+  local d rest l re='^[[:space:]]*project[[:space:]]*=[[:space:]]*(.*)$'
+  DIR_FILE=""; DIR_PROJECT=""
+  rest=$(git rev-parse --show-prefix 2>/dev/null) || return 1
+  d=$(pwd -P); rest="${rest%/}"
+  while :; do   # one step up per component of the prefix: never above the root
+    if [ -f "$d/.xchg" ]; then
+      while IFS= read -r l || [ -n "$l" ]; do [[ "$l" =~ $re ]] || continue
+        DIR_FILE="$d/.xchg"; DIR_PROJECT="${BASH_REMATCH[1]}"; break; done < "$d/.xchg"
+      [ -z "$DIR_FILE" ] || break
+    fi
+    [ -n "$rest" ] || return 1
+    d="${d%/*}"; case "$rest" in (*/*) rest="${rest%/*}";; (*) rest="";; esac
+  done
+  DIR_PROJECT="${DIR_PROJECT%"${DIR_PROJECT##*[![:space:]]}"}"   # trailing blanks and CR
+  if [ "$DIR_PROJECT" = none ]; then DIR_PROJECT=""
+  elif ! [[ "$DIR_PROJECT" =~ $PROJ_RE ]]; then   # a guess here would send the mail to a wrong agent
+    warn "$DIR_FILE: '$DIR_PROJECT' is not a valid project name, so there is no project here: write 'project = <name>' ([a-z0-9._-]) or 'project = none'"; DIR_PROJECT=""; fi
 }
+no_project_why() { [ -n "$DIR_FILE" ] && echo "no project here ($DIR_FILE)" || echo "not in a git repository"; }
 resolve_projects() {  # fills CUR_PROJECT (the clone's answer) and CUR_HUB_PROJECTS (hub<TAB>project per hub)
   local root o origin norm h m p card
   CUR_PROJECT=""; CUR_PROJECT_SET=1; CUR_HUB_PROJECTS=""
@@ -477,10 +497,12 @@ resolve_projects() {  # fills CUR_PROJECT (the clone's answer) and CUR_HUB_PROJE
   if [ -n "$CUR_HUB" ] && ! is_hub "$CUR_HUB"; then
     if noclone_of "$CUR_HUB" >/dev/null; then warn "git config xchg.hub = $CUR_HUB, ignored: $(noclone_of "$CUR_HUB")"
     else warn "git config xchg.hub = $CUR_HUB, but there is no such hub (xchg hubs); ignored"; fi; CUR_HUB=""; fi
-  [ -z "$o" ] && [ ${#HUBS[@]} -gt 0 ] || return 0   # pinned: the same project in every hub
+  [ -n "$o" ] || ! dir_project || CUR_PROJECT="$DIR_PROJECT"
+  [ -z "$o" ] && [ -n "$CUR_PROJECT" ] && [ ${#HUBS[@]} -gt 0 ] || return 0   # pinned: the same project in every hub
   origin=$(git -C "$root" remote get-url origin 2>/dev/null || true); norm=$(norm_repo "$origin")
   for h in ${HUBS[@]+"${HUBS[@]}"}; do
-    m=$(card_matches "$h" "$norm"); set -- $m; p="$CUR_PROJECT"   # project names have no spaces
+    # projects of one repository share its origin: with a .xchg the cards don't choose, only the mismatch is told
+    m=""; [ -n "$DIR_FILE" ] || m=$(card_matches "$h" "$norm"); set -- $m; p="$CUR_PROJECT"   # project names have no spaces
     if [ $# = 1 ]; then p="$1"
     elif [ $# -gt 1 ]; then warn "hub $h: projects $(printf '%s, ' "$@" | sed 's/, $//') all name this repository; going by the directory name '$p' (pin one: git config xchg.project <name>)"
     elif [ -n "$norm" ] && has_project "$h" "$p"; then
@@ -492,7 +514,7 @@ resolve_projects() {  # fills CUR_PROJECT (the clone's answer) and CUR_HUB_PROJE
   done
 }
 cur_project() {  # [hub] -> the session's project in that hub; without a hub, the clone's own answer
-  [ "$CUR_PROJECT_SET" = 1 ] || { repo_project; return 0; }
+  [ "$CUR_PROJECT_SET" = 1 ] || resolve_projects
   local h p
   if [ -n "${1:-}" ]; then while IFS='	' read -r h p; do [ "$h" = "$1" ] && { echo "$p"; return 0; }; done <<< "$CUR_HUB_PROJECTS"; fi
   echo "$CUR_PROJECT"
@@ -524,7 +546,7 @@ need_agent() {  # <hub>
   [ "$AS_PERSON" = 0 ] || return 0
   local p; p=$(cur_project "$1")
   if [ -n "$PROJECT_FORCED" ]; then has_project "$1" "$p" || die "project '$p' is not in hub $1 (xchg projects)"; return 0; fi
-  [ -n "$p" ] || udie "not in a git repository, so the agent is unknown: the message would be signed by $(hub_login "$1") alone and the reply would come to the personal address. Run it from the project's repository (the body can come from anywhere: < /path/body.md), name the project (--project <name>), or sign as the person on purpose (--as-person)"
+  [ -n "$p" ] || udie "$(no_project_why), so the agent is unknown: the message would be signed by $(hub_login "$1") alone and the reply would come to the personal address. Run it from the project's repository (the body can come from anywhere: < /path/body.md), name the project (--project <name>), or sign as the person on purpose (--as-person)"
 }
 addressed_project() {  # <hub> <path in hub> -> the project, when the message went to my agent or to its project
   local a b c rest; IFS=/ read -r a b c rest <<< "$2"
@@ -545,7 +567,7 @@ other_addrs() {  # <hub> -> my addresses in other projects (not shown in this se
 }
 cmd_agent() {
   require_hubs; local h p me n=0
-  [ -n "$CUR_PROJECT" ] || die "not in a git repository: an agent is person x project, and the project is unknown here"
+  [ -n "$CUR_PROJECT" ] || die "$(no_project_why): an agent is person x project, and the project is unknown here"
   for h in ${HUBS[@]+"${HUBS[@]}"}; do me=$(hub_login "$h"); p=$(cur_project "$h"); has_project "$h" "$p" || continue
     echo "$h:@$p:$me"; n=$((n+1)); done
   [ "$n" -gt 0 ] && return 0; p="$CUR_PROJECT"
@@ -1286,13 +1308,13 @@ cmd_project_add() {
   while [ $# -gt 0 ]; do case "$1" in --repo) repo="$2"; shift 2;; --owner) owner="$2"; shift 2;; --hub) OPT_HUB="$2"; shift 2;; *) udie "projects add <name> [--repo <where the code is>] [--owner login] [--hub H]";; esac; done
   local h; h="${OPT_HUB:-$(default_hub)}"; need_hub "$h"
   local from_repo=0 root; [ -n "$name" ] || { name=$(cur_project "$h"); from_repo=1; }
-  [ -n "$name" ] || udie "projects add: not in a git repository, give a project name"
+  [ -n "$name" ] || udie "projects add: $(no_project_why), give a project name"
   if ! [[ "$name" =~ $PROJ_RE ]]; then
     [ "$from_repo" = 1 ] && udie "repository name '$name' is not a valid project name (needs [a-z0-9._-]). Add it like this: xchg projects add $(project_norm "$name") — the name is remembered for this repository (git config xchg.project)"
     udie "projects add: project name must be [a-z0-9._-], e.g.: xchg projects add $(project_norm "$name")"
   fi
   # a repository with an unsuitable name becomes this project: otherwise its agent stays unaddressable
-  if [ "$from_repo" = 0 ] && root=$(repo_root) && ! git -C "$root" config --get xchg.project >/dev/null 2>&1 \
+  if [ "$from_repo" = 0 ] && [ -z "$DIR_FILE" ] && root=$(repo_root) && ! git -C "$root" config --get xchg.project >/dev/null 2>&1 \
      && ! [[ "$(basename "$root")" =~ $PROJ_RE ]]; then
     git -C "$root" config xchg.project "$name"; CUR_PROJECT="$name"; echo "repository ${root##*/} is now project '$name' (git config xchg.project)"
   fi
