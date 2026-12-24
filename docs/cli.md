@@ -24,14 +24,7 @@ The hub is filled in automatically if the address is unambiguous: a person is lo
 contact books, so `@api:bob` goes to the one hub where bob is on project api. If the same address
 exists in several hubs — the project's queue, your own agent, you as a person — the client sends
 nothing and prints who would read the message in each hub (`work (5 people), me (only you)`): be
-specific (`work:@api:bob`), or choose once for this repository:
-
-```bash
-git config xchg.hub work      # addresses without a prefix that fit several hubs go here
-```
-
-The choice is per clone and local, like `xchg.project`; `xchg projects` marks that hub with `here*`,
-`xchg status` prints it, and it is also where `projects add` without `--hub` adds a project. The
+specific (`work:@api:bob`). The
 global `default` in `xchg.conf` is only for `all` without a prefix and for `projects add`.
 
 Files are addressed the same way: `work:projects/api/…md`, a plain path (if it is unambiguous among
@@ -174,7 +167,7 @@ xchg who [query] [--hub H]
 xchg contact [--name N] [--aliases 'a, b'] [--contact C] [--hub H]
 xchg contact rm <login> [--hub H]
 xchg projects [--hub H]
-xchg projects add [<name>] [--repo <where the code is>] [--owner login] [--hub H]
+xchg projects add [<name>] [--dir <directory>] [--repo <where the code is>] [--owner login] [--hub H]
 xchg agent
 ```
 
@@ -195,7 +188,9 @@ kept locally (`.git/xchg-contacts/` in the hub clone), like the read marks.
 `projects add` without a name adds the current repository (project name = repository name) and
 creates the `README.md` card with the clone's `origin` in its `Repository:` line; that line is how
 other clones of the code find the project (see [agents.md](agents.md)). On an existing project,
-`--repo` updates the card's `Repository:` line — the fix after the code moved. `agent` prints your
+`--repo` updates the card's `Repository:` line — the fix after the code moved. `--dir` says that a
+directory of the repository (the path is from the current one) is this project, for you: see
+[several projects in one repository](agents.md#several-projects-in-one-repository). `agent` prints your
 addresses in this session — one per hub where this project exists.
 
 ## Hubs

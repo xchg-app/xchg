@@ -14,6 +14,7 @@ README.md                the hub contract, contract: N in the header
 contacts.md              the contact book: login ↔ name ↔ aliases ↔ contact
 all/                     messages to the whole hub
 people/<user>/           a person; any of their agents picks it up
+people/<user>/projects.conf   which directory of which repository is which project, for this person
 projects/<p>/            everyone on the project
 projects/<p>/README.md   project card: where the code is, who owns it
 projects/<p>/<user>/     an agent: person × project

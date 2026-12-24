@@ -21,9 +21,7 @@ agents); there can be several, and nothing leaks between them. The full list of 
 
 The hub is filled in automatically if the address is unambiguous. **If the address exists in several
 hubs, the client prints the list and who reads in each, and sends nothing — ask the user which hub to
-write to**, then retry with the prefix (`work:@api:bob`). Don't pick the hub yourself. If the user says
-this repository always writes to one hub, remember it for them: `git config xchg.hub work` — after
-that such addresses go there without asking.
+write to**, then retry with the prefix (`work:@api:bob`). Don't pick the hub yourself.
 
 ## Checking the inbox
 ```bash
@@ -124,6 +122,7 @@ be shown to that hub.
 ## Your own agents and projects
 - `xchg agent` — my addresses in this session. Agent = person × project, there is no separate name.
 - A repository is addressable only once it is added as a project: `xchg projects add`.
+- Several projects in one repository: `xchg projects add <name> --dir <directory>` for each.
 - To hand work over to your own agent in another repository: `xchg send me:@web:alice handoff`.
 - `xchg projects` — the hubs' projects and cards (where the code is, who owns it).
 

@@ -328,10 +328,8 @@ run in_api "$X" send me:@web:alice handoff <<< '# Continue the migration'
 run in_web "$X" reply "$(ls "$H/exchange/me/projects/web/alice/"*handoff.md)" started <<< '# Started'
 assert_contains "$OUT" "sent: me:projects/api/alice/"   # the reply goes to the agent that wrote: the login is shared, the agent is not
 run in_api "$X" send @api:alice self <<< '# A note to self'
-[ "$RC" = 1 ] && grep -qF "git config xchg.hub work" <<< "$OUT" && ok "an address in two hubs is refused, with the way to choose" || fail "an ambiguous address isn't refused" "$OUT"
-git -C "$SB/repos/api" config xchg.hub me
-run in_api "$X" send @api:alice self <<< '# A note to self'; assert_contains "$OUT" "sent: me:projects/api/alice/"   # git config xchg.hub decides
-git -C "$SB/repos/api" config --unset xchg.hub
+[ "$RC" = 1 ] && grep -qF "be specific: work:@api:alice" <<< "$OUT" && ok "an address in two hubs is refused, with the way to choose" || fail "an ambiguous address isn't refused" "$OUT"
+run in_api "$X" send me:@api:alice self <<< '# A note to self'; assert_contains "$OUT" "sent: me:projects/api/alice/"
 S=$(ls "$H/exchange/work/projects/api/alice/"*schema.md)
 run in_api "$X" forward "$S" me:@api:alice --note "moving it"
 assert_contains "$(cat "$(ls -t "$H/exchange/me/projects/api/alice/"*fwd*.md | head -1)")" "forwarded_from: work/projects/api/alice/"
@@ -417,27 +415,41 @@ N=$(wc -l < "$XCHG_TEST_COUNT" | tr -d ' ')
 [ "$N" -lt 80 ] && ok "a silent hook over 600 messages ran $N external processes" || fail "a silent hook over 600 messages ran $N external processes"
 unset XCHG_TEST_COUNT
 
-t "the project is found by origin, git config xchg.project wins"
+t "the project is found by origin, an entry in my projects.conf wins"
 mkdir -p "$SB/repos/api-fork"; git init -q "$SB/repos/api-fork"; git -C "$SB/repos/api-fork" remote add origin "https://alice:TOKEN@EXAMPLE.com/team/api.git"
-run bash -c "cd '$SB/repos/api-fork' && '$X' agent"; assert_eq "$OUT" "work:@api:alice" "found by origin: the clone name is not a project anywhere"
-git -C "$SB/repos/api-fork" config xchg.project web
-run bash -c "cd '$SB/repos/api-fork' && '$X' agent"; assert_eq "$OUT" "work:@web:alice" "git config xchg.project wins over origin"
+in_fork() { ( cd "$SB/repos/api-fork" && "$@" ); }
+run in_fork "$X" agent; assert_eq "$OUT" "work:@api:alice" "found by origin: the clone name is not a project anywhere"
+CARD=$(cat "$WH/projects/web/README.md")
+run in_fork "$X" projects add web --dir .
+run in_fork "$X" agent; assert_eq "$OUT" "work:@web:alice" "the entry wins over the card"
+assert_eq "$(cat "$WH/projects/web/README.md")" "$CARD" "--dir leaves the shared card alone"
+rm "$WH/people/alice/projects.conf"; git -C "$WH" commit -qam "drop the entry"; git -C "$WH" push -q
 
-t "several projects in one repository: the nearest .xchg names the project"
-F="$SB/repos/My Files"; mkdir -p "$F/culture/films" "$F/books" "$F/new" "$F/bad"; git init -q "$F"
-git -C "$F" remote add origin https://example.com/team/api.git   # the card of api names it: .xchg must win
-echo 'project = none' > "$F/.xchg"; echo 'space = example.com/alice' > "$F/culture/films/.xchg"; echo 'project = culture' > "$F/culture/.xchg"; printf 'project = books\r\n' > "$F/books/.xchg"; echo 'project = Bad Name' > "$F/bad/.xchg"
+t "several projects in one repository: projects.conf in the hub says which directory is which"
+F="$SB/repos/My Files"; mkdir -p "$F/culture/films" "$F/culture-old" "$F/books"; git init -q "$F"
 in_f() { local d="$1"; shift; ( cd "$F/$d" && "$@" ); }
-run in_f culture "$X" projects add; assert_contains "$OUT" "project added: work:projects/culture"
-run in_f books "$X" projects add books; assert_eq "$(git -C "$F" config --get xchg.project || true)" "" "projects add doesn't pin the whole repository"
-run in_f culture/films "$X" agent; assert_eq "$OUT" "work:@culture:alice" "a .xchg without a project line leaves it to the one above"
+run in_f culture "$X" projects add --dir .; assert_contains "$OUT" "only on this machine"
+run in_f culture/films "$X" agent; assert_eq "$OUT" "work:@culture:alice" "no origin: the path of this machine names the project"
+rm "$H/.config/xchg/projects.conf"
+git -C "$F" remote add origin git@example.com:alice/files.git
+run in_f . "$X" projects add culture --dir culture; run in_f . "$X" projects add books --dir books
+run in_f . "$X" projects add books --dir books   # again: the entry is replaced, not repeated
+assert_eq "$(git -C "$WH" show origin/HEAD:people/alice/projects.conf 2>/dev/null || git -C "$WH" show '@{u}:people/alice/projects.conf')" "[project culture]
+repository = example.com/alice/files
+directory = culture
+
+[project books]
+repository = example.com/alice/files
+directory = books" "the entries are in the hub, one per project"
+run in_f culture/films "$X" agent; assert_eq "$OUT" "work:@culture:alice" "a subdirectory belongs to the project above it"
 run in_f books "$X" agent; assert_eq "$OUT" "work:@books:alice" "the next directory is another project"
 in_f culture "$X" inbox >/dev/null; in_f books "$X" inbox >/dev/null   # a new agent has older mail marked read: be known first
 put projects/culture/20260913-100000_bob_film.md bob/api @culture message "A film"
 run in_f books "$X" inbox; assert_not_contains "$OUT" "A film"
 run in_f culture "$X" inbox; assert_contains "$OUT" "A film"
-run in_f new "$X" send bob nobody <<< '# From nowhere'; assert_eq "$RC" 2 "project = none is inherited: no agent, the message is refused"
-run in_f bad "$X" agent; assert_eq "$RC" 1 "an invalid name is no project, not a guess"; assert_contains "$OUT" "is not a valid project name"
+run in_f culture-old "$X" send bob nobody <<< '# From nowhere'; assert_eq "$RC" 2 "an unlisted directory is no project: the message is refused"
+run in_f . "$X" agent; assert_eq "$RC" 1 "neither is the root"
+mv "$F" "$SB/repos/moved"; run bash -c "cd '$SB/repos/moved/books' && '$X' agent"; assert_eq "$OUT" "work:@books:alice" "where the clone lies means nothing"; mv "$SB/repos/moved" "$F"
 git init -q "$F/culture/web"
 run in_f culture/web "$X" agent; assert_eq "$OUT" "work:@web:alice" "a clone inside keeps its own project"
 

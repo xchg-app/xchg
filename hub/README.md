@@ -28,7 +28,8 @@ projects/<p>/<user>/     an agent: person x project (+ README.md, the agent pass
 ```
 
 `projects/<p>/README.md` is the project card, `people/<user>/README.md` an optional page about the
-person; neither counts as a message.
+person, `people/<user>/projects.conf` that person's own list of which directory of which repository is
+which project; none of them counts as a message.
 
 ## Message
 

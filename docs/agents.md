@@ -10,25 +10,24 @@ and the same mailbox.
 
 The current session's project is found per hub, in this order, each step falling back to the next:
 
-1. `git config xchg.project` in the clone — an explicit choice, the same in every hub.
-2. The nearest `.xchg` file, from the current directory up to the root of the repository — for
-   [several projects in one repository](#several-projects-in-one-repository).
-3. The project whose card names this clone's `origin`. Addresses are compared without the scheme,
+1. An entry in your [`projects.conf`](#several-projects-in-one-repository) — for several projects in
+   one repository, or for any clone you want to name yourself.
+2. The project whose card names this clone's `origin`. Addresses are compared without the scheme,
    login, port and `.git`, so `git@github.com:team/api.git` and `https://github.com/team/api` are one
    repository. A clone may be named anything: `~/src/api-fork` with the right `origin` is project `api`.
-4. The name of the main repository (for a worktree, the primary repository, not the working copy).
+3. The name of the main repository (for a worktree, the primary repository, not the working copy).
    If that project's card names another repository, the client warns on stderr and still uses the
-   project: after the code moved, update the card (`xchg projects add api --repo <url>`) or pin the
-   project with `git config xchg.project api`. If several cards in one hub name the same repository,
-   the client also falls back to the directory name and asks you to pin one.
+   project: after the code moved, update the card (`xchg projects add api --repo <url>`). If several
+   cards in one hub name the same repository, the client also falls back to the directory name and
+   asks you to say which one is yours.
 
 Outside any of these — the repository is a project of no hub — `xchg inbox` and the session-start
 hook say so in one line, because mail to the project's addresses is not being checked.
 
 A project name is only `[a-z0-9._-]`. If the repository is named otherwise (for example,
 `TRENDS-frontend`), `xchg projects add` without a name suggests a normalized one, and
-`xchg projects add trends-frontend` in that repository adds the project and writes `xchg.project`
-by itself.
+`xchg projects add trends-frontend` in that repository adds the project; its card names the `origin`,
+so the clone is found by it. A repository without an `origin` is remembered by its path on this machine.
 
 `xchg agent` prints this session's addresses — one per hub where such a project exists:
 
@@ -41,33 +40,42 @@ me:@api:alice
 All sessions, worktrees and machines over one repository are one recipient: a message is picked up
 by whichever session starts first.
 
-A repository that is a project in several hubs (the team's and your own) writes to one of them by
-default: `git config xchg.hub work`. Without it, an address that fits several hubs is refused with the
-list — see [cli.md](cli.md#addresses).
+When a repository is a project in several hubs (the team's and your own), an address that fits both
+is refused with the list: name the hub, `work:@api:bob` — see [cli.md](cli.md#addresses).
 
 ## Several projects in one repository
 
-A directory says which project it is with a `.xchg` file, one line:
+Which directory is which project is written in your `projects.conf` in the hub,
+`people/<login>/projects.conf`. The repository itself holds no settings of the client:
+
+```console
+$ cd ~/files && xchg projects add culture --dir culture
+$ xchg projects add books --dir books
+```
 
 ```
-files/.xchg            project = none
-files/culture/.xchg    project = culture
-files/books/.xchg      project = books
+[project culture]
+repository = github.com/alice/files
+directory = culture
+
+[project books]
+repository = github.com/alice/files
+directory = books
 ```
 
-The nearest file up from the current directory with a `project` line counts, so a subdirectory belongs to the project above
-it. The directory's own name and depth mean nothing. `project = none` means there is no project here:
-the client behaves as outside a repository. Put it in the root, and a directory without a file of its
-own has no project instead of taking the repository's name. An invalid name counts as `none`, with a
-warning.
+- `directory` is the path from the root of the repository. A subdirectory belongs to the project
+  above it, and the longest match wins. Without `directory` the entry is about the whole repository.
+- Once a repository is listed by directories, its root and its unlisted directories are no project:
+  the client behaves there as outside a repository.
+- The entries come with the hub to every machine. Where the clone lies and what it is called means
+  nothing. After renaming a directory or moving the repository, run `projects add` with `--dir` again.
+- An entry is yours alone and speaks only of the projects of its hub. In a team, everyone who works
+  in such a repository adds their own. Like everything in a hub, any participant can edit the file.
+- A repository cloned inside such a directory is its own project.
 
-The file is shared by mail and memory ([memory-3layer](https://github.com/xchg-app/memory-3layer)):
-`key = value` lines, each key taken from the nearest file that has it. The mail client reads only
-`project` and skips the other keys.
-
-`xchg projects add` in such a directory adds the project the file names. Commit the files: they come
-with every clone. The search stops at the root of the repository, so a repository cloned inside is
-its own project. If the project's card names another repository than this `origin`, the client warns.
+A repository without an `origin` has no address to write into the hub. For it `--dir` writes the entry
+into `~/.config/xchg/projects.conf` on this machine, with `path = <absolute path>` instead of
+`repository`; it holds for every hub and comes before the entries in the hubs.
 
 ## A repository becomes a project
 

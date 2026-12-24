@@ -69,8 +69,8 @@ XCHG_HUBS=work <agent> "..."        # several hubs: XCHG_HUBS=work,team
 For that process and the hooks of its session the other hubs do not exist: `inbox`, `wait`, `who`,
 `projects`, `sent`, `hubs` and `status` leave them out, an address resolves only in the named hubs,
 a file of another hub is not found, and `send`, `post`, `reply` and `forward` to a hub outside the
-list refuse (`hub 'me' is outside XCHG_HUBS=work`). `default` in `xchg.conf` and `git config xchg.hub`
-are ignored when they name a hub outside the list. A name in the list that is not a connected hub
+list refuse (`hub 'me' is outside XCHG_HUBS=work`). `default` in `xchg.conf`
+is ignored when it names a hub outside the list. A name in the list that is not a connected hub
 is skipped.
 
 This keeps the context clean; it is not a security boundary: an agent with a shell can unset the
